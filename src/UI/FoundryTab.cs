@@ -38,10 +38,14 @@ namespace SiliconeTycoon.UI
             Ui.Clear(left);
             Ui.Clear(right);
             left.AddChild(ModelCard());
-            left.AddChild(WaferRfqCard());
-            left.AddChild(WaferContractsCard());
+            bool ownFabs = S.Fabs.Any(f => !f.External && f.Stage != FabStage.Closed);
+            if (ownFabs || S.StartType == StartType.Foundry)
+            {
+                left.AddChild(WaferRfqCard());
+                left.AddChild(WaferContractsCard());
+            }
             left.AddChild(AsicCard());
-            right.AddChild(SupplyCard());
+            if (S.StartType != StartType.Foundry || S.Fabs.Any(f => f.External)) right.AddChild(SupplyCard());
             right.AddChild(FoundriesCard());
             right.AddChild(ClientsCard());
         }
@@ -61,6 +65,7 @@ namespace SiliconeTycoon.UI
             b.AddChild(Ui.L($"{own} fab{(own == 1 ? "" : "s")} of your own · {rented} supply agreement{(rented == 1 ? "" : "s")} with foundries · " +
                             $"{S.WaferContracts.Count(k => k.Status == WaferContractStatus.Active)} wafer contract(s) · {S.AsicDeals.Count(x => x.Status == AsicStatus.Accepted || x.Status == AsicStatus.Supplying)} custom chip deal(s)", 12, Ui.Muted));
             b.AddChild(Ui.Wrap("Switch models by what you do: sell or close fabs and rent wafers to go fabless; stop listing your own chips to become a trusted pure-play foundry. Fabs can be sold to a foundry from the Fabs tab.", 12, Ui.Muted));
+            b.AddChild(CompanyTab.IntegrateButton(main, S));
             return card;
         }
 

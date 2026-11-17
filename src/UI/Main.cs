@@ -142,7 +142,7 @@ namespace SiliconeTycoon.UI
             {
                 (type: StartType.Integrated, name: "Integrated", text: "Design chips and build your own fabs: the 10 µm process, $6M and six engineers."),
                 (type: StartType.Fabless, name: "Fabless", text: "No fab: ten engineers and less cash. Rent wafers from Meridian's wafer services (more foundries open later) and design for their processes."),
-                (type: StartType.Foundry, name: "Foundry", text: "A running 1,500-wafer 10 µm fab and three engineers: make other companies' wafers and custom chips, or your own."),
+                (type: StartType.Foundry, name: "Foundry", text: "A running 1,000-wafer 10 µm fab and three engineers: make other companies' wafers and custom chips, or your own."),
             };
             int startIdx = 0;
             var startRow = Ui.H(10);
@@ -293,7 +293,8 @@ namespace SiliconeTycoon.UI
             {
                 var n = S.News[newsSeen];
                 if (pauseFor != null) continue;
-                if (PauseOnRfq && n.Kind == NewsKinds.Rfq) pauseFor = n.Text + " (see Market)";
+                if (PauseOnRfq && n.Kind == NewsKinds.Rfq && S.StartType != StartType.Foundry) pauseFor = n.Text + " (see Market)";
+                else if (PauseOnRfq && n.Kind == NewsKinds.FoundryWork && (S.StartType == StartType.Foundry || n.Text.Contains("custom chip"))) pauseFor = n.Text + " (see Foundry)";
                 else if (PauseOnChips && n.Kind == NewsKinds.Validated) pauseFor = n.Text + " (see Design)";
                 else if (PauseOnNodes && n.Kind == NewsKinds.NodeReady) pauseFor = n.Text;
                 else if (PauseOnBadNews && n.Severity >= 3) pauseFor = n.Text;
@@ -377,9 +378,23 @@ namespace SiliconeTycoon.UI
             decisionPopup = null;
         }
 
+        /// <summary>Hides the tabs a company type doesn't use: Research for fabless, Market for a foundry.</summary>
+        void UpdateTabs()
+        {
+            if (tabs == null || S == null) return;
+            for (int i = 0; i < tabList.Count; i++)
+            {
+                string name = tabList[i].Name;
+                bool hide = (S.StartType == StartType.Fabless && name == "Research") || (S.StartType == StartType.Foundry && name == "Market");
+                if (hide && tabs.CurrentTab == i) tabs.CurrentTab = 0;
+                tabs.SetTabHidden(i, hide);
+            }
+        }
+
         void RefreshTop()
         {
             if (S == null || dateL == null) return;
+            UpdateTabs();
             dateL.Text = Calendar.WeekLabel(S.Tick);
             cashL.Text = Format.Money(S.Cash) + (S.Ledger.Debt > 0 ? $"  (debt {Format.Big(S.Ledger.Debt)})" : "");
             cashL.AddThemeColorOverride("font_color", S.Cash < 0 ? Ui.Bad : Ui.Fg);

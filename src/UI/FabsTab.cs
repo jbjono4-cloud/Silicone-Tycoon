@@ -27,6 +27,7 @@ namespace SiliconeTycoon.UI
         readonly Dictionary<string, string> mapFor = new Dictionary<string, string>();
         readonly Dictionary<string, int> mapDraw = new Dictionary<string, int>();
         string confirmClose, renaming;
+        PanelContainer buildCard, fablessCard;
         readonly HashSet<string> saleOpen = new HashSet<string>();
         readonly Dictionary<string, int> leaseChoice = new Dictionary<string, int>();
         readonly HashSet<string> showHistory = new HashSet<string>();
@@ -45,7 +46,14 @@ namespace SiliconeTycoon.UI
             var fs = Ui.Scroll(form);
             AddChild(fs);
             var (card, body) = Ui.CardV("Build a fab");
+            buildCard = card;
             form.AddChild(card);
+            var (fc, fb) = Ui.CardV("Fabless");
+            fablessCard = fc;
+            fb.AddChild(Ui.Wrap("A fabless company makes its chips at foundries. Rent wafers on the Foundry tab; the lines appear here, where you choose which chips go into them.", 13, Ui.Muted));
+            fb.AddChild(Ui.Btn("Foundry tab", () => main.ShowTab("Foundry")));
+            fb.AddChild(Ui.Wrap("To build fabs of your own, become an integrated maker on the Company tab.", 12, Ui.Muted));
+            form.AddChild(fc);
             body.AddChild(Ui.Wrap("A fab runs one process node. It takes a year or more to build, then ramps up over months while its defect density falls with every wafer it runs.", 13, Ui.Muted));
             body.AddChild(Ui.Heading("Name"));
             nameEdit = new LineEdit { PlaceholderText = "Fab name (optional)" };
@@ -71,6 +79,9 @@ namespace SiliconeTycoon.UI
         public override void Refresh()
         {
             if (S == null || list == null) return;
+            bool fabless = S.StartType == StartType.Fabless;
+            buildCard.Visible = !fabless;
+            fablessCard.Visible = fabless;
             RefreshForm();
             RefreshList();
         }

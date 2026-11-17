@@ -85,6 +85,8 @@ namespace SiliconeTycoon.Sim
         {
             var n = d.Node(nodeId);
             if (n == null) return "Unknown process.";
+            string blocked = Foundry.FablessBlock(s, "research processes (it designs for its foundries' processes)");
+            if (blocked != null) return blocked;
             if (s.NodeReady(nodeId)) return $"The {n.Name} process is already ready.";
             if (n.Requires != null && !s.NodeReady(n.Requires)) return $"Research the {d.Node(n.Requires).Name} process first.";
             if (Active(s, nodeId) != null) return $"You're already researching {n.Name}.";

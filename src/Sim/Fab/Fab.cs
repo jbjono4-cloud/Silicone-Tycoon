@@ -227,6 +227,8 @@ namespace SiliconeTycoon.Sim
 
         public static string Build(GameData d, GameState s, string name, string nodeId, string locationId, int capacity)
         {
+            string blocked = Foundry.FablessBlock(s, "build fabs (it rents wafers from foundries)");
+            if (blocked != null) return blocked;
             var q = Quote(d, s, nodeId, locationId, capacity);
             if (q.Problem != null) return q.Problem;
             double firstPayment = q.NetCapex / q.BuildMonths;

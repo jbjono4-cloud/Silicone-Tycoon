@@ -72,6 +72,7 @@ namespace SiliconeTycoon.Sim
                             Add(2, "Fabs", $"{stock / sold:0} months of {c.Name} stock in the warehouse: you made {Format.Units(made)} last month but sold {Format.Units(sold)}. Cut wafer starts or lower the price.");
                     }
 
+                    if (c.CustomFor != null) continue;   // custom chips go to their client, not to distributors
                     var bin = Binning.BinsFor(c)[0].Name;
                     var fits = d.Segments.Where(seg => seg.Active(s.YearF) && Market.Qualifies(d, seg, c, bin, s.YearF)).ToList();
                     var listing = s.Listings.FirstOrDefault(l => l.DesignId == c.Id);
@@ -169,7 +170,7 @@ namespace SiliconeTycoon.Sim
                 Add(3, "Company", $"{x.Title}: decide by {Calendar.WeekLabel(x.DeadlineTick)} or \"{x.Options[x.Default].Label}\" happens.");
 
             // ---- customers
-            int unbid = s.Rfqs.Count(r => !r.Bids.Any(b => b.BidderId == Market.Player));
+            int unbid = s.StartType == StartType.Foundry ? 0 : s.Rfqs.Count(r => !r.Bids.Any(b => b.BidderId == Market.Player));
             if (unbid > 0) Add(0, "Market", $"{unbid} customer{(unbid == 1 ? " is" : "s are")} asking for bids you haven't answered.");
             foreach (var k in s.Contracts.Where(k => k.SupplierId == Market.Player && k.Status == ContractStatus.Active && k.ShortMonths > 0))
                 Add(3, "Fabs", $"You're short on {Market.BuyerName(d, k.CustomerId)}'s order ({k.ShortMonths} month{(k.ShortMonths == 1 ? "" : "s")} running; three and they cancel).");

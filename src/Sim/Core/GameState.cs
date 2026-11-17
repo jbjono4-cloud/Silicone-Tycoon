@@ -27,6 +27,8 @@ namespace SiliconeTycoon.Sim
         public const string Event = "event";
         /// <summary>An event needs the player's decision.</summary>
         public const string Decision = "decision";
+        /// <summary>Foundry work: a client wants wafers or a custom chip.</summary>
+        public const string FoundryWork = "foundry";
     }
 
     /// <summary>Everything that changes during a game. Saved and loaded whole as JSON.</summary>

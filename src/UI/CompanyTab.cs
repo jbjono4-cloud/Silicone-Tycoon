@@ -111,8 +111,26 @@ namespace SiliconeTycoon.UI
             model.AddChild(Ui.Title(Foundry.Model(S), 15));
             model.AddChild(Ui.L(Foundry.SellsOwnChips(S) ? "Foundry clients see you as a competitor." : "Foundry clients trust you with their designs.", 12, Ui.Muted));
             model.AddChild(Ui.Btn("Foundry tab", () => main.ShowTab("Foundry")));
+            model.AddChild(IntegrateButton(main, S));
             RefreshCharts();
             RefreshNews();
+        }
+
+        /// <summary>For fabless and foundry companies: grow into an integrated maker (unlocks fabs and research, or selling your own chips).</summary>
+        public static Control IntegrateButton(Main main, GameState s)
+        {
+            var box = Ui.V(4);
+            if (s.StartType == StartType.Integrated) return box;
+            box.AddChild(Ui.Wrap(s.StartType == StartType.Fabless
+                ? "You're fabless: no fabs or process research of your own. Becoming an integrated maker unlocks both (the Research tab and building fabs)."
+                : "You're a foundry: you make other companies' wafers and custom chips, not chips of your own. Becoming an integrated maker opens the Market tab, but clients will trust you less.", 12, Ui.Muted));
+            box.AddChild(Ui.Btn("Become an integrated maker", () =>
+            {
+                string err = Foundry.BecomeIntegrated(s);
+                if (err != null) main.Toast(err);
+                main.RefreshAll();
+            }, "You can't switch back"));
+            return box;
         }
 
         void RefreshDecisions()

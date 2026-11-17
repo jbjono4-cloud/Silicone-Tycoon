@@ -89,7 +89,7 @@ namespace SiliconeTycoon.Sim
                     var node = d.Nodes.Where(n => s.NodeReady(n.Id)).OrderBy(n => n.FeatureNm).FirstOrDefault();
                     var loc = d.Locations.FirstOrDefault(l => l.Id == "us_ca") ?? d.Locations.FirstOrDefault();
                     if (node == null || loc == null) break;
-                    var f = FabOps.Existing(d, s, node.Id, loc.Id, 1500, learningMonths: 12, ageMonths: 18);
+                    var f = FabOps.Existing(d, s, node.Id, loc.Id, 1000, learningMonths: 12, ageMonths: 36);   // an older, partly paid-off fab
                     s.Ledger.Cash *= 0.5;
                     s.Log($"A foundry start: {f.Name} is running. Bid for other companies' wafers and custom chips on the Foundry tab.", 1);
                     break;

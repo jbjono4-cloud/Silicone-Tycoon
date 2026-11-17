@@ -200,6 +200,7 @@ namespace SiliconeTycoon.Sim.Tests
             var s = Game(1976);
             var deal = WaitForAsic(s);
             Assert.True(deal.Nre > 0 && deal.UnitPrice > 0 && deal.MonthlyUnits > 0);
+            Assert.Equal(0, deal.Nre % 100, 6);   // rounded to the nearest $100
             double cash = s.Cash;
             Assert.Null(Foundry.AcceptAsic(D, s, deal.Id));
             Assert.Equal(cash + deal.Nre * Foundry.NreUpfront, s.Cash, 3);
@@ -274,6 +275,7 @@ namespace SiliconeTycoon.Sim.Tests
             Assert.True(Foundry.QuoteSupply(D, fabless, "meridian_ws", "n10um", 300, 24).Problem == null || fabless.YearF < 1970.5);
             var f = Assert.Single(foundry.Fabs);
             Assert.Equal(FabStage.Running, f.Stage);
+            Assert.Equal(1000, f.Capacity);
             Assert.True(f.Learning > 0);
             Assert.Equal("Fab owner without products yet", Foundry.Model(foundry));
             Assert.Equal("Start-up", Foundry.Model(integrated));
@@ -288,6 +290,49 @@ namespace SiliconeTycoon.Sim.Tests
             Simulation.AdvanceMonths(D, s, 12);
             Simulation.AdvanceMonths(D, b, 12);
             Assert.Equal(SaveGame.Serialize(s), SaveGame.Serialize(b));
+        }
+
+        [Fact]
+        public void CompanyTypesLimitWhatYouCanDoUntilYouIntegrate()
+        {
+            var fabless = Game(1975, StartType.Fabless);
+            Assert.Contains("fabless", FabOps.Build(D, fabless, null, "n6um", "us_ca", 1000));
+            Assert.Contains("fabless", ProcessResearch.CanStart(D, fabless, "n5um", 1));
+            Assert.Null(Foundry.BecomeIntegrated(fabless));
+            Assert.Null(FabOps.Build(D, fabless, null, "n6um", "us_ca", 1000));
+            Assert.NotNull(Foundry.BecomeIntegrated(fabless));
+
+            var foundry = Game(1975, StartType.Foundry);
+            var c = Released(foundry, "n6um");
+            Assert.Contains("foundry", Market.SetListing(foundry, c.Id, "Standard", 5));
+            Assert.Null(Foundry.BecomeIntegrated(foundry));
+            Assert.Null(Market.SetListing(foundry, c.Id, "Standard", 5));
+        }
+
+        [Fact]
+        public void ClientsOfferCustomChipsWithoutStoppingTheClock()
+        {
+            foreach (var start in new[] { StartType.Integrated, StartType.Fabless, StartType.Foundry })
+            {
+                var s = Game(1970, start);
+                int before = s.Tick;
+                Simulation.AdvanceMonths(D, s, 48);
+                Assert.Equal(before + 48 * Calendar.WeeksPerMonth, s.Tick);
+                Assert.Contains(s.AsicDeals, x => x.Nre > 0);
+            }
+        }
+
+        [Fact]
+        public void AFoundryStartHasWaferWorkToBidOn()
+        {
+            var s = Game(1970, StartType.Foundry);
+            var seen = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < 18; i++)
+            {
+                Simulation.AdvanceMonths(D, s, 1);
+                foreach (var r in s.WaferRfqs) seen.Add(r.ClientId);
+            }
+            Assert.True(seen.Count >= 2, $"only {seen.Count} clients asked for wafers in the first 18 months");
         }
     }
 }

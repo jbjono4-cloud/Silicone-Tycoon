@@ -188,6 +188,7 @@ namespace SiliconeTycoon.Sim
             if (!HasBin(c, bin)) return $"The {c.Name} has no {bin} bin.";
             if (price < 0) return "The price can't be negative.";
             if (c.CustomFor != null && price > 0) return $"The {c.Name} was made for another customer.";
+            if (price > 0 && Foundry.FoundryBlock(s) is string blocked) return blocked;
             double track = s.Listings.FirstOrDefault(l => l.DesignId == designId && l.Bin == bin)?.Track ?? 0;
             s.Listings.RemoveAll(l => l.DesignId == designId && l.Bin == bin);
             if (price > 0) s.Listings.Add(new Listing { DesignId = designId, Bin = bin, Price = price, Track = track });
@@ -337,6 +338,8 @@ namespace SiliconeTycoon.Sim
         {
             var r = FindRfq(s, rfqId);
             if (r == null) return "That request has closed.";
+            string blocked = Foundry.FoundryBlock(s);
+            if (blocked != null) return blocked;
             var c = s.Design(designId);
             if (c == null) return "Unknown chip.";
             if (c.Stage == DesignStage.Draft || c.Stage == DesignStage.Cancelled) return "Start the chip's design before bidding with it.";

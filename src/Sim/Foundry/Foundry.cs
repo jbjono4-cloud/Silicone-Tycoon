@@ -306,7 +306,7 @@ namespace SiliconeTycoon.Sim
                 };
                 s.WaferRfqs.Add(r);
                 cs.NextRfqMonth = int.MaxValue;
-                s.Log($"{c.Name} wants a foundry: {wafers:N0} wafers a month on {node.Name} or finer for {r.LengthMonths} months, up to {Format.Money(r.MaxPrice)} a wafer. Bids close end of {Calendar.DateLabel(close * Calendar.WeeksPerMonth)}.", 0, NewsKinds.Rfq);
+                s.Log($"{c.Name} wants a foundry: {wafers:N0} wafers a month on {node.Name} or finer for {r.LengthMonths} months, up to {Format.Money(r.MaxPrice)} a wafer. Bids close end of {Calendar.DateLabel(close * Calendar.WeeksPerMonth)}.", 0, NewsKinds.FoundryWork);
             }
         }
 
@@ -563,7 +563,7 @@ namespace SiliconeTycoon.Sim
                 if (deal == null) { cs.NextAsicMonth = month + 6; continue; }
                 s.AsicDeals.Add(deal);
                 cs.NextAsicMonth = int.MaxValue;
-                s.Log($"{c.Name} offers a custom chip contract: {Format.Big(deal.Nre)} in engineering fees, then {Format.Units(deal.MonthlyUnits)} chips a month at {Format.Money(deal.UnitPrice)} for {deal.LengthMonths} months. Answer by {Calendar.DateLabel(deal.ExpiresMonth * Calendar.WeeksPerMonth)} (Foundry tab).", 0, NewsKinds.Rfq);
+                s.Log($"{c.Name} offers a custom chip contract: {Format.Big(deal.Nre)} in engineering fees, then {Format.Units(deal.MonthlyUnits)} chips a month at {Format.Money(deal.UnitPrice)} for {deal.LengthMonths} months. Answer by {Calendar.DateLabel(deal.ExpiresMonth * Calendar.WeeksPerMonth)} (Foundry tab).", 0, NewsKinds.FoundryWork);
             }
         }
 
@@ -601,7 +601,7 @@ namespace SiliconeTycoon.Sim
                 ClientId = c.Id,
                 SegmentId = seg.Id,
                 Spec = spec,
-                Nre = Math.Round(nre, -2),
+                Nre = Math.Round(nre / 100) * 100,   // to the nearest $100 (Math.Round takes no negative digits)
                 UnitPrice = Math.Round(unitPrice, 2),
                 MonthlyUnits = Math.Round(Curves.At(c.Units, s.YearF) / 500) * 500,
                 LengthMonths = c.CycleMonths,
@@ -769,6 +769,26 @@ namespace SiliconeTycoon.Sim
         }
 
         // ------------------------------------------------------------------ business model
+
+        /// <summary>Fabless and foundry companies can grow into integrated makers: fabs and research (fabless) or selling your own chips (foundry) open up.</summary>
+        public static string BecomeIntegrated(GameState s)
+        {
+            if (s.StartType == StartType.Integrated) return "You're already an integrated maker.";
+            var was = s.StartType;
+            s.StartType = StartType.Integrated;
+            s.Log(was == StartType.Fabless
+                ? "You become an integrated maker: you can now research processes and build fabs of your own."
+                : "You become an integrated maker: you can now sell chips of your own (foundry clients will trust you less).", 1);
+            return null;
+        }
+
+        /// <summary>Why a fabless company can't do something that needs fabs of its own, or null.</summary>
+        public static string FablessBlock(GameState s, string what) =>
+            s.StartType == StartType.Fabless ? $"A fabless company doesn't {what}. Become an integrated maker first (Company tab)." : null;
+
+        /// <summary>Why a foundry can't sell chips of its own, or null.</summary>
+        public static string FoundryBlock(GameState s) =>
+            s.StartType == StartType.Foundry ? "A foundry doesn't sell chips of its own (custom chips go to the clients who ordered them). Become an integrated maker first (Company tab)." : null;
 
         public static string Model(GameState s)
         {
