@@ -215,17 +215,21 @@ namespace SiliconeTycoon.Sim
                 var seg = d.Segment(segId);
                 if (seg == null || !seg.Active(s.YearF)) continue;
                 var newest = r.Products.Where(p => p.SegmentId == segId).OrderByDescending(p => p.ReleasedTick).FirstOrDefault();
+                bool sells = newest != null && Market.Qualifies(d, seg, newest.Design, BinOf(newest), s.YearF);
                 bool stale = newest == null
                              || newest.Design.NodeId != node.Id
-                             || s.Tick - newest.ReleasedTick > ProductAgeYears * Calendar.WeeksPerYear;
+                             || s.Tick - newest.ReleasedTick > ProductAgeYears * Calendar.WeeksPerYear
+                             || !sells;   // buyers now want a feature it lacks, or more speed
                 if (!stale) continue;
 
                 string name = $"{r.Name.Substring(0, 1)}-{100 + r.ProductsMade + 1}";
                 var c = DesignLab.PlanForSpec(d, s, node.Id, ChipSpec.ForSegment(seg, s.YearF), name, out _, ignoreNodeReady: true);
                 if (c == null) continue;
+                c.Stats = DesignLab.Analyze(d, s, c, ignoreNodeReady: true);
+                // no point replacing a chip with one buyers wouldn't take either
+                if (newest != null && !sells && !Market.Qualifies(d, seg, c, Binning.BinsFor(c)[0].Name, s.YearF)) continue;
                 r.ProductsMade++;
                 c.Id = s.NewId("rchip");
-                c.Stats = DesignLab.Analyze(d, s, c, ignoreNodeReady: true);
                 int weeks = (int)Math.Ceiling(c.Stats.EngineerMonths / Math.Max(1, def.Engineers) * Calendar.WeeksPerMonth) + LaunchWeeks;
                 r.Project = new RivalProject { SegmentId = segId, Design = c, WeeksLeft = weeks };
                 return;
