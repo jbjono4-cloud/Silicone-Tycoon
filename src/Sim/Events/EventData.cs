@@ -29,6 +29,8 @@ namespace SiliconeTycoon.Sim
         RivalSetback,
         /// <summary>A rival (or every rival, scripted) cuts prices to Factor of normal.</summary>
         RivalPriceWar,
+        /// <summary>Prices in some segments (all if none listed) change by Factor for Months: a memory price crash, say.</summary>
+        PriceShift,
         /// <summary>A government offers an extra fab subsidy (Factor, a share of capex) for fabs started there within Months.</summary>
         Grant,
     }

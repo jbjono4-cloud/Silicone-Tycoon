@@ -178,7 +178,7 @@ namespace SiliconeTycoon.Sim.Tests
         public void EveryMarketHasAChipOnEveryCurrentNode(int year)
         {
             var s = Simulation.NewGame(D, new NewGameOptions { EventRate = 0, StartYear = year });
-            foreach (var seg in D.Segments.Where(x => x.From <= year))
+            foreach (var seg in D.Segments.Where(x => x.From <= year && x.Metric != Metric.Memory))   // DRAM densities need a recent process: see DramTests
                 foreach (var n in D.Nodes.Where(x => x.Year <= year && x.Year >= year - 8))
                     Assert.True(DesignLab.PlanForSegment(D, s, n.Id, seg.Metric, "X", out string why, ignoreNodeReady: true, maxPowerW: seg.MaxPowerW) != null,
                                 $"{seg.Name} on {n.Name} in {year}: {why}");

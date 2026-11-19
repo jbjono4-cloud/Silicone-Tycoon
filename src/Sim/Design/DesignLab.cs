@@ -52,7 +52,7 @@ namespace SiliconeTycoon.Sim
         {
             public double Logic, Sram, Fixed, Activity, Depth, Ipc, Graphics, BytesPerClock;
             public double ComputeBoost, ControlBoost, BandwidthBoost;
-            public int Pins, RamBytes, RomBytes, Repair;
+            public int Pins, RamBytes, RomBytes, Repair, Bits;
             public double AreaFactor;
             public double Transistors => Logic + Sram;
         }
@@ -63,7 +63,7 @@ namespace SiliconeTycoon.Sim
             {
                 Logic = b.LogicTransistors, Sram = b.SramTransistors, Fixed = b.FixedAreaMm2, Activity = b.Activity, Depth = b.LogicDepth,
                 Ipc = b.Ipc, Graphics = b.Graphics, BytesPerClock = b.BytesPerClock, ComputeBoost = b.ComputeBoost, ControlBoost = b.ControlBoost,
-                BandwidthBoost = b.BandwidthBoost, Pins = b.Pins, RamBytes = b.RamBytes, RomBytes = b.RomBytes, Repair = b.RepairCapacity, AreaFactor = 1,
+                BandwidthBoost = b.BandwidthBoost, Pins = b.Pins, RamBytes = b.RamBytes, RomBytes = b.RomBytes, Repair = b.RepairCapacity, Bits = b.Bits, AreaFactor = 1,
             };
             if (p == null) return e;
             int k = Math.Clamp(p.Pipeline, 1, Math.Max(1, b.MaxPipeline));
@@ -84,6 +84,14 @@ namespace SiliconeTycoon.Sim
                     e.RomBytes *= sc;
                     e.Repair *= sc;
                     e.Depth += 0.03 * (sc - 1);           // longer bit lines
+                }
+                else if (b.Kind == BlockKind.Dram)
+                {
+                    e.Logic *= 1 + 0.5 * (sc - 1);         // row decoders and sense amps
+                    e.Sram *= sc;
+                    e.Bits *= sc;
+                    e.Repair *= sc;
+                    e.Depth += 0.05 * Math.Log2(sc);      // longer word and bit lines
                 }
                 else if (b.Kind == BlockKind.MemoryInterface)
                 {
@@ -243,6 +251,7 @@ namespace SiliconeTycoon.Sim
             st.GraphicsUnits = defs.Count(x => x.b.Kind == BlockKind.Graphics);
             st.RamBytes = defs.Sum(x => x.e.RamBytes);
             st.RomBytes = defs.Sum(x => x.e.RomBytes);
+            st.DramKbits = defs.Sum(x => (double)x.e.Bits) / 1024.0;
             st.Features = Features.Of(d, c).OrderBy(f => f).ToList();
 
             // ---- pins and pads
@@ -427,7 +436,8 @@ namespace SiliconeTycoon.Sim
         public static ChipDesign PlanForSegment(GameData d, GameState s, string nodeId, Metric metric, string name, out string why,
             bool ignoreNodeReady = false, double maxPowerW = double.PositiveInfinity)
         {
-            var seg = d.Segments.FirstOrDefault(x => x.Metric == metric && x.Active(s.YearF)) ?? d.Segments.FirstOrDefault(x => x.Metric == metric);
+            var seg = d.Segments.Where(x => x.Metric == metric && x.Active(s.YearF)).OrderByDescending(x => x.DemandAt(s.YearF)).FirstOrDefault()
+                      ?? d.Segments.FirstOrDefault(x => x.Metric == metric);
             var spec = seg != null ? ChipSpec.ForSegment(seg, s.YearF) : new ChipSpec { Metric = metric };
             spec.MaxPowerW = maxPowerW;
             return PlanForSpec(d, s, nodeId, spec, name, out why, ignoreNodeReady);
@@ -440,6 +450,7 @@ namespace SiliconeTycoon.Sim
         /// </summary>
         public static ChipDesign PlanForSpec(GameData d, GameState s, string nodeId, ChipSpec spec, string name, out string why, bool ignoreNodeReady = false)
         {
+            if (spec.Metric == Metric.Memory) return PlanMemory(d, s, nodeId, spec, name, out why, ignoreNodeReady);
             why = null;
             int year = s.Year;
             var metric = spec.Metric;
@@ -539,6 +550,52 @@ namespace SiliconeTycoon.Sim
                             }
                     }
             why ??= "No combination of this year's blocks and packages works.";
+            return null;
+        }
+
+        /// <summary>
+        /// A DRAM part of exactly the spec's capacity: the densest cell array available this year that can be sized to it,
+        /// the DRAM interface (address multiplexing and timing), the smallest I/O ring and cheapest package that fit.
+        /// </summary>
+        static ChipDesign PlanMemory(GameData d, GameState s, string nodeId, ChipSpec spec, string name, out string why, bool ignoreNodeReady)
+        {
+            why = null;
+            int year = s.Year;
+            int bits = (int)Math.Round(spec.MinMetric * 1024);
+            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Year <= year && b.Bits > 0 && bits % b.Bits == 0 && bits / b.Bits <= b.MaxScale && bits / b.Bits >= 1)
+                                 .OrderBy(b => b.SramTransistors / b.Bits).ToList();
+            if (arrays.Count == 0) { why = $"No DRAM cell array available in {year} can make a {spec.MinMetric:0}K part."; return null; }
+            var ifs = d.Blocks.Where(b => b.Year <= year && b.Features.Contains("dram-if")).OrderBy(b => b.Transistors).ToList();
+            var ios = d.Blocks.Where(b => b.Kind == BlockKind.Io && b.Year <= year).OrderBy(b => b.Pins).ToList();
+            var pkgs = d.Packages.Where(p => p.Year <= year && p.Pins <= spec.MaxPins).OrderBy(p => p.Cost).ToList();
+            foreach (var array in arrays)
+                foreach (var dif in ifs.Cast<BlockDef>().DefaultIfEmpty(null))
+                {
+                    int pins = (dif?.Pins ?? 0) + OverheadPins;
+                    foreach (var io in ios.Where(x => x.Pins >= pins))
+                        foreach (var pkg in pkgs.Where(p => p.Pins >= io.Pins))
+                        {
+                            var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id };
+                            c.Blocks.Add(new PlacedBlock { Id = "b1", BlockId = array.Id, Scale = bits / array.Bits });
+                            if (dif != null) c.Blocks.Add(new PlacedBlock { Id = "b2", BlockId = dif.Id });
+                            c.Blocks.Add(new PlacedBlock { Id = "b3", BlockId = io.Id });
+                            AutoPlace(d, c);
+                            var st = Analyze(d, s, c, ignoreNodeReady);
+                            if (st.Valid && st.PowerW > spec.MaxPowerW)
+                            {
+                                c.TargetClockMHz = Math.Floor(st.ClockMHz * spec.MaxPowerW / st.PowerW * 0.95 * 100) / 100;
+                                st = Analyze(d, s, c, ignoreNodeReady);
+                            }
+                            if (!st.Valid) { why ??= st.FirstError; continue; }
+                            c.Stats = st;
+                            var gaps = Specs.Check(d, spec, c, Binning.BinsFor(c)[0].Name);
+                            c.Stats = null;
+                            if (gaps.Count > 0) { why ??= gaps[0]; continue; }
+                            why = null;
+                            return c;
+                        }
+                }
+            why ??= "No combination of this year's DRAM blocks and packages works.";
             return null;
         }
 

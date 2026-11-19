@@ -73,6 +73,8 @@ namespace SiliconeTycoon.Sim
         public int GraphicsUnits;
         public int RamBytes;
         public int RomBytes;
+        /// <summary>DRAM capacity in Kbit.</summary>
+        public double DramKbits;
         public int PadsSupplied;
         public int PinsNeeded;
 

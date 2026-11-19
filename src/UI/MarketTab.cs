@@ -59,7 +59,7 @@ namespace SiliconeTycoon.UI
             {
                 if (!seg.Active(S.YearF))
                 {
-                    b.AddChild(Ui.L($"{seg.Name}: opens in {seg.From}", 13, Ui.Muted));
+                    if (S.YearF < seg.From) b.AddChild(Ui.L($"{seg.Name}: opens in {seg.From}", 13, Ui.Muted));
                     continue;
                 }
                 var rec = S.MarketHistory.LastOrDefault(r => r.SegmentId == seg.Id && r.Month == last);

@@ -50,6 +50,7 @@ namespace SiliconeTycoon.UI
             BlockKind.MemoryInterface => Color.FromHtml("#c88cf0"),
             BlockKind.Io => Color.FromHtml("#8a98a3"),
             BlockKind.Graphics => Color.FromHtml("#f0a35c"),
+            BlockKind.Dram => Color.FromHtml("#4fb3a3"),
             _ => Ui.Muted,
         };
 

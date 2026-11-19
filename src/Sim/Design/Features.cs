@@ -34,6 +34,7 @@ namespace SiliconeTycoon.Sim
             ["sound"] = "sound",
             ["fpu"] = "floating point",
             ["mmu"] = "memory management",
+            ["dram-if"] = "DRAM interface",
         };
 
         public static bool Known(string id) => id != null && names.ContainsKey(id);

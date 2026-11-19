@@ -4,7 +4,8 @@ using System.Linq;
 namespace SiliconeTycoon.Sim
 {
     /// <summary>What a market segment judges a chip on.</summary>
-    public enum Metric { Control, Compute, Graphics }
+    /// <summary>What a market segment judges a chip on. Memory is a DRAM part's capacity in Kbit (each density is its own market).</summary>
+    public enum Metric { Control, Compute, Graphics, Memory }
 
     /// <summary>Lookup tables written as [[year, value], ...] in the data files.</summary>
     public static class Curves
@@ -60,6 +61,8 @@ namespace SiliconeTycoon.Sim
         public string Id;
         public string Name;
         public int From = 1970;
+        /// <summary>Last year the segment exists (a DRAM generation fades out).</summary>
+        public int To = 9999;
         public Metric Metric;
         public double MaxPowerW = 2;
         /// <summary>Most package pins typical boards in this market take.</summary>
@@ -75,7 +78,7 @@ namespace SiliconeTycoon.Sim
         /// <summary>Features buyers in this market look for: missing one costs score; from RequiredFrom it is a must.</summary>
         public List<FeatureWant> Wants = new List<FeatureWant>();
 
-        public bool Active(double year) => year >= From;
+        public bool Active(double year) => year >= From && year < To + 1;
         public IEnumerable<FeatureWant> WantsAt(double year) => Wants.Where(w => year >= w.From);
         public IEnumerable<string> RequiredAt(double year) => Wants.Where(w => w.RequiredFrom > 0 && year >= w.RequiredFrom).Select(w => w.Feature);
         public double DemandAt(double year) => Active(year) ? Curves.At(Demand, year) : 0;

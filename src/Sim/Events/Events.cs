@@ -36,6 +36,10 @@ namespace SiliconeTycoon.Sim
         public static double DemandFactor(GameState s, string segmentId) =>
             Active(s, "demand").Where(e => e.Target == null || e.Target == segmentId).Aggregate(1.0, (f, e) => f * e.Factor);
 
+        /// <summary>Price multiplier for a segment this month (crashes and spikes).</summary>
+        public static double PriceFactor(GameState s, string segmentId) =>
+            Active(s, "price").Where(e => e.Target == null || e.Target == segmentId).Aggregate(1.0, (f, e) => f * e.Factor);
+
         /// <summary>Wafer materials price multiplier this month.</summary>
         public static double MaterialsFactor(GameState s) => Active(s, "materials").Aggregate(1.0, (f, e) => f * e.Factor);
 
@@ -169,6 +173,18 @@ namespace SiliconeTycoon.Sim
                     words["months"] = e.Months.ToString();
                     words["share"] = $"{Math.Abs(e.Factor - 1):P0}";
                     s.Log(Say($"{e.Name}: demand for {words["segment"]}s changes by {e.Factor - 1:+0%;-0%} for about {e.Months} months."), e.Severity, NewsKinds.Event);
+                    return true;
+                }
+
+                case EventKind.PriceShift:
+                {
+                    var segs = e.Segments.Count > 0 ? e.Segments.Select(d.Segment).Where(x => x != null).ToList() : new List<SegmentDef> { null };
+                    foreach (var seg in segs)
+                        if (!s.Effects.Any(x => x.EventId == e.Id && x.Target == seg?.Id))
+                            s.Effects.Add(new ActiveEffect { EventId = e.Id, Kind = "price", Target = seg?.Id, Factor = e.Factor, StartMonth = m, EndMonth = m + Math.Max(1, e.Months) - 1, Text = e.Name });
+                    words["months"] = e.Months.ToString();
+                    words["share"] = $"{Math.Abs(e.Factor - 1):P0}";
+                    s.Log(Say($"{e.Name}: prices change by {e.Factor - 1:+0%;-0%} for about {e.Months} months."), e.Severity, NewsKinds.Event);
                     return true;
                 }
 

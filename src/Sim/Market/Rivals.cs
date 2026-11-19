@@ -52,11 +52,16 @@ namespace SiliconeTycoon.Sim
 
         /// <summary>A rival's price for a chip in a segment: the going price times its price factor, but never below cost plus <see cref="MinMarkup"/>.</summary>
         public static double Price(GameState s, RivalState r, RivalProduct p, SegmentDef seg) =>
-            Math.Max(Cost(s, p) * MinMarkup, Market.ExpectedPrice(seg, s.YearF) * r.PriceFactor);
+            Math.Max(Cost(s, p) * MinMarkup, Market.ExpectedPrice(seg, s.YearF) * Events.PriceFactor(s, seg.Id) * r.PriceFactor);
 
         public static void Init(GameData d, GameState s)
         {
-            foreach (var def in d.Rivals)
+            foreach (var def in d.Rivals) Add(d, s, def);
+        }
+
+        /// <summary>Brings a rival into the game (at the start, or later for one an older save doesn't have yet).</summary>
+        static void Add(GameData d, GameState s, RivalDef def)
+        {
             {
                 var r = new RivalState
                 {
@@ -136,6 +141,7 @@ namespace SiliconeTycoon.Sim
 
         public static void MonthEnd(GameData d, GameState s)
         {
+            foreach (var def in d.Rivals.Where(x => !s.Rivals.Any(r => r.Id == x.Id)).ToList()) Add(d, s, def);
             foreach (var r in s.Rivals)
             {
                 var def = d.Rival(r.Id);
@@ -215,7 +221,7 @@ namespace SiliconeTycoon.Sim
                 if (!stale) continue;
 
                 string name = $"{r.Name.Substring(0, 1)}-{100 + r.ProductsMade + 1}";
-                var c = DesignLab.PlanForSegment(d, s, node.Id, seg.Metric, name, ignoreNodeReady: true, maxPowerW: seg.MaxPowerW);
+                var c = DesignLab.PlanForSpec(d, s, node.Id, ChipSpec.ForSegment(seg, s.YearF), name, out _, ignoreNodeReady: true);
                 if (c == null) continue;
                 r.ProductsMade++;
                 c.Id = s.NewId("rchip");

@@ -46,7 +46,7 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 | `ComputeBoost`, `ControlBoost`, `BandwidthBoost` | Extra compute, control performance or effective memory bandwidth, as a share |
 | `WireWeight` | How much a mm of wire from a core to this block costs in clock (0 = default for its kind) |
 
-`Kind` can also be `Peripheral` (timers, serial ports, FPUs and so on).
+`Kind` can also be `Peripheral` (timers, serial ports, FPUs and so on) or `Dram` (a DRAM cell array: `Bits` per unit of `MaxScale`, with `SramTransistors` setting its area as if it were that many SRAM transistors).
 
 ## packages.json
 
@@ -54,7 +54,7 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 
 ## segments.json
 
-`Demand` (chips a month), `Price` (1970 dollars per chip) and `Need` (performance a competitive chip has, in the segment's `Metric`: `Control`, `Compute` or `Graphics`) are `[[year, value], ...]` tables. `OpenShare` is the share bought through distributors; `PriceSensitivity` and `PerfWeight` shape how buyers score chips; `MaxPowerW` is what customers' products can cool and `MaxPins` the biggest package boards take. `Wants` lists features buyers look for: `{Feature, From, Weight, RequiredFrom}` — lacking one multiplies a chip's appeal by `1 - Weight`; from `RequiredFrom` distributors won't stock chips without it and requests insist on it.
+`From`/`To` bound the years a segment exists. Metric `Memory` segments are DRAM densities: `Need` is the capacity in Kbit, and a part qualifies only for its exact density. `Demand` (chips a month), `Price` (1970 dollars per chip) and `Need` (performance a competitive chip has, in the segment's `Metric`: `Control`, `Compute` or `Graphics`) are `[[year, value], ...]` tables. `OpenShare` is the share bought through distributors; `PriceSensitivity` and `PerfWeight` shape how buyers score chips; `MaxPowerW` is what customers' products can cool and `MaxPins` the biggest package boards take. `Wants` lists features buyers look for: `{Feature, From, Weight, RequiredFrom}` — lacking one multiplies a chip's appeal by `1 - Weight`; from `RequiredFrom` distributors won't stock chips without it and requests insist on it.
 
 ## customers.json
 

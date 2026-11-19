@@ -19,6 +19,8 @@ namespace SiliconeTycoon.Sim
         public List<string> Features = new List<string>();
         /// <summary>Nice-to-have features (they raise the chip's score; the design house includes them if it can).</summary>
         public List<string> Wanted = new List<string>();
+        /// <summary>The metric must be exactly MinMetric (a DRAM density: a 64K socket takes a 64K part).</summary>
+        public bool Exact;
 
         public static ChipSpec ForSegment(SegmentDef seg, double year) => new ChipSpec
         {
@@ -27,6 +29,8 @@ namespace SiliconeTycoon.Sim
             MaxPins = seg.MaxPins,
             Features = seg.RequiredAt(year).ToList(),
             Wanted = seg.WantsAt(year).Select(w => w.Feature).ToList(),
+            MinMetric = seg.Metric == Metric.Memory ? seg.NeedAt(year) : 0,
+            Exact = seg.Metric == Metric.Memory,
         };
 
         public static ChipSpec ForRfq(GameData d, Rfq r)
@@ -40,6 +44,7 @@ namespace SiliconeTycoon.Sim
                 MaxPowerW = r.MaxPowerW,
                 MaxPins = r.MaxPins > 0 ? r.MaxPins : 999,
                 Features = r.Features.ToList(),
+                Exact = seg?.Metric == Metric.Memory,
                 Wanted = seg == null ? new List<string>() : seg.WantsAt(Market.YearOfMonth(r.OpenMonth)).Select(w => w.Feature).ToList(),
             };
         }
@@ -47,7 +52,7 @@ namespace SiliconeTycoon.Sim
         /// <summary>One line per requirement, for showing a brief.</summary>
         public IEnumerable<string> Describe()
         {
-            if (MinMetric > 0) yield return $"{Metric.ToString().ToLower()} {MinMetric:0.00}+";
+            if (MinMetric > 0) yield return Metric == Metric.Memory ? $"a {MinMetric:0}K DRAM" : $"{Metric.ToString().ToLower()} {MinMetric:0.00}+";
             if (MinClockMHz > 0) yield return $"at least {MinClockMHz:0.##} MHz";
             if (!double.IsInfinity(MaxPowerW)) yield return $"under {MaxPowerW:0.#} W";
             if (MaxPins < 999) yield return $"{MaxPins} pins at most";
@@ -67,7 +72,9 @@ namespace SiliconeTycoon.Sim
             if (checkMetric)
             {
                 double perf = Market.Perf(c, bin, spec.Metric);
-                if (perf < spec.MinMetric - 1e-9) gaps.Add($"needs {spec.Metric.ToString().ToLower()} of {spec.MinMetric:0.00}; the {c.Name} {bin} manages {perf:0.00}");
+                if (spec.Exact && Math.Abs(perf - spec.MinMetric) > 1e-6)
+                    gaps.Add($"needs a {spec.MinMetric:0}K part; the {c.Name} holds {perf:0.##}K");
+                else if (perf < spec.MinMetric - 1e-9) gaps.Add($"needs {spec.Metric.ToString().ToLower()} of {spec.MinMetric:0.00}; the {c.Name} {bin} manages {perf:0.00}");
             }
             double clock = Market.BinClock(c, bin);
             if (clock < spec.MinClockMHz - 1e-9) gaps.Add($"needs at least {spec.MinClockMHz:0.##} MHz; the {c.Name} {bin} runs at {clock:0.##}");

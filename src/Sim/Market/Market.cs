@@ -58,7 +58,7 @@ namespace SiliconeTycoon.Sim
 
         /// <summary>What buyers will pay this month: the going price, raised while chips are scarce.</summary>
         public static double MarketPrice(GameState s, SegmentDef seg, double year) =>
-            ExpectedPrice(seg, year) * (1 + ShortagePremium * LastShortage(s, seg.Id));
+            ExpectedPrice(seg, year) * Events.PriceFactor(s, seg.Id) * (1 + ShortagePremium * LastShortage(s, seg.Id));
 
         public static double YearOfMonth(int month) => Calendar.YearF(month * Calendar.WeeksPerMonth);
 
@@ -69,6 +69,7 @@ namespace SiliconeTycoon.Sim
             Metric.Control => st.Control,
             Metric.Compute => st.Compute,
             Metric.Graphics => st.Graphics,
+            Metric.Memory => st.DramKbits,
             _ => 0,
         };
 
@@ -88,7 +89,9 @@ namespace SiliconeTycoon.Sim
         public static double Perf(ChipDesign c, string bin, Metric m)
         {
             var st = c?.Stats;
-            if (st == null || st.ClockMHz <= 0) return 0;
+            if (st == null) return 0;
+            if (m == Metric.Memory) return st.DramKbits;   // capacity, whatever the speed bin
+            if (st.ClockMHz <= 0) return 0;
             double v = MetricOf(st, m) * BinClock(c, bin) / st.ClockMHz;
             var b = Binning.BinsFor(c).FirstOrDefault(x => x.Name == bin);
             if (b == null) return v;
@@ -106,7 +109,12 @@ namespace SiliconeTycoon.Sim
         public static bool Qualifies(GameData d, SegmentDef seg, ChipDesign c, string bin, double year)
         {
             if (c?.Stats == null) return false;
-            if (Perf(c, bin, seg.Metric) < seg.NeedAt(year) * OpenMarketMinShare || Power(c, bin) > seg.MaxPowerW) return false;
+            if (seg.Metric == Metric.Memory)
+            {
+                // memory is sold by density: a part fits only its own socket
+                if (Math.Abs(Perf(c, bin, seg.Metric) - seg.NeedAt(year)) > 1e-6 || Power(c, bin) > seg.MaxPowerW) return false;
+            }
+            else if (Perf(c, bin, seg.Metric) < seg.NeedAt(year) * OpenMarketMinShare || Power(c, bin) > seg.MaxPowerW) return false;
             var have = Features.OfBin(d, c, bin);
             return seg.RequiredAt(year).All(have.Contains);
         }
@@ -250,7 +258,7 @@ namespace SiliconeTycoon.Sim
                 // scarcity: when the chips on offer can't cover demand, buyers pay more
                 double supply = offers.Sum(o => o.supplier == Player ? Stock(s, o.listing.DesignId, o.listing.Bin) : Math.Max(0, o.rival.Capacity - o.rival.UsedThisMonth));
                 rec.Shortage = Math.Clamp((demand - supply) / demand, 0, 1);
-                double expected = ExpectedPrice(seg, year) * (1 + ShortagePremium * rec.Shortage);
+                double expected = ExpectedPrice(seg, year) * Events.PriceFactor(s, seg.Id) * (1 + ShortagePremium * rec.Shortage);
                 for (int i = 0; i < offers.Count; i++)
                 {
                     var o = offers[i];
@@ -401,7 +409,7 @@ namespace SiliconeTycoon.Sim
                 int close = month + BidWindowMonths;
                 int start = close + cust.LeadMonths;
                 double startYear = YearOfMonth(start);
-                double expected = ExpectedPrice(seg, startYear) * (1 + ShortagePremium * LastShortage(s, seg.Id));
+                double expected = ExpectedPrice(seg, startYear) * Events.PriceFactor(s, seg.Id) * (1 + ShortagePremium * LastShortage(s, seg.Id));
                 var rfq = new Rfq
                 {
                     Id = s.NewId("rfq"),
@@ -411,7 +419,7 @@ namespace SiliconeTycoon.Sim
                     CloseMonth = close,
                     StartMonth = start,
                     LengthMonths = cust.CycleMonths,
-                    MinMetric = seg.NeedAt(startYear) * MinMetricShare,
+                    MinMetric = seg.Metric == Metric.Memory ? seg.NeedAt(startYear) : seg.NeedAt(startYear) * MinMetricShare,
                     MaxPowerW = seg.MaxPowerW,
                     ExpectedPrice = expected,
                     MaxPrice = expected * MaxPriceFactor,

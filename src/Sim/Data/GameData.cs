@@ -70,7 +70,7 @@ namespace SiliconeTycoon.Sim
         public double PoliticalRisk;
     }
 
-    public enum BlockKind { Core, Ram, Rom, MemoryInterface, Io, Graphics, Peripheral }
+    public enum BlockKind { Core, Ram, Rom, MemoryInterface, Io, Graphics, Peripheral, Dram }
 
     /// <summary>A functional block a chip can be built from. Transistor counts set its area on each node.</summary>
     public class BlockDef
@@ -117,6 +117,8 @@ namespace SiliconeTycoon.Sim
         public double BandwidthBoost;
         /// <summary>How much the wire from a core to this block slows the clock (0 = use the default for its kind).</summary>
         public double WireWeight;
+        /// <summary>DRAM arrays: bits stored per unit of size (Scale multiplies it).</summary>
+        public int Bits;
 
         public double Transistors => LogicTransistors + SramTransistors;
     }
