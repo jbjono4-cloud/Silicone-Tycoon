@@ -10,6 +10,9 @@ namespace SiliconeTycoon.Sim
     /// </summary>
     public enum CellLibrary { Standard, Fast, Dense }
 
+    /// <summary>What sits on top of the package: nothing, a clip-on heatsink (from 1975) or a heatsink with a fan (from 1989).</summary>
+    public enum ChipCooling { None, Heatsink, Fan }
+
     /// <summary>A block placed on the die. Positions and sizes are in mm; W and H are worked out for the design's node.</summary>
     public class PlacedBlock
     {
@@ -85,7 +88,18 @@ namespace SiliconeTycoon.Sim
         /// <summary>Longest wire from a core (or other busy link) to what it talks to, weighted by how much that link matters.</summary>
         public double LongestWireMm;
         public string LongestWire;
+        /// <summary>Whole package: this die plus any companion dies.</summary>
         public double PowerW;
+        /// <summary>This die alone.</summary>
+        public double DiePowerW;
+        /// <summary>Most the package (with its cooling) can shed, and the junction temperature at the rated clock.</summary>
+        public double PowerLimitW;
+        public double JunctionC;
+        /// <summary>Power and ground pins the current needs, and the external bus clock (below the core clock when the package limits it).</summary>
+        public int SupplyPins;
+        public double BusMHz;
+        /// <summary>Area the dies take in the package (side by side, or the biggest when stacked).</summary>
+        public double FootprintMm2;
         /// <summary>Hottest spot on the die, W/mm², counting heat from neighbouring blocks.</summary>
         public double PeakHeat;
         public double HeatLimit;
@@ -140,6 +154,13 @@ namespace SiliconeTycoon.Sim
         /// <summary>Layout done by an outside design house: faster, but costs a fee and gives a slightly slower chip.</summary>
         public bool UseDesignHouse;
         public List<BinDef> Bins = new List<BinDef>();
+        /// <summary>Cooling shipped on the chip: more power and heat the package can take, at a price per chip.</summary>
+        public ChipCooling Cooling;
+        /// <summary>
+        /// Multi-chip and stacked packages: your other released chips assembled into the same package (a cache die beside a
+        /// processor, a second memory die on top of the first). Each finished chip uses one of each from stock.
+        /// </summary>
+        public List<string> Companions = new List<string>();
 
         public DesignStage Stage = DesignStage.Draft;
         public string TeamId;
@@ -170,6 +191,7 @@ namespace SiliconeTycoon.Sim
             var c = (ChipDesign)MemberwiseClone();
             c.Blocks = Blocks.Select(b => b.Clone()).ToList();
             c.Bins = Bins.Select(b => b.Clone()).ToList();
+            c.Companions = new List<string>(Companions ?? new List<string>());
             return c;
         }
     }

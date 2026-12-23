@@ -180,6 +180,53 @@ namespace SiliconeTycoon.Sim
         }
 
         /// <summary>Moves finished lots into the warehouse: good dies by bin. Test wafers are scrapped.</summary>
+        /// <summary>
+        /// Finished dies become chips in stock. A multi-chip product also needs one of each companion die: as many as there
+        /// are companions for are packaged (the companions leave stock), the rest wait in the die bank.
+        /// </summary>
+        public static void Assemble(GameState s, string designId, string bin, double units)
+        {
+            var c = s.Design(designId);
+            if (c == null || c.Companions == null || c.Companions.Count == 0) { AddStock(s, designId, bin, units); return; }
+            double can = units;
+            foreach (var id in c.Companions) can = Math.Min(can, s.Inventory.Where(x => x.DesignId == id).Sum(x => x.Units));
+            can = Math.Max(0, Math.Floor(can));
+            if (can > 0)
+            {
+                foreach (var id in c.Companions) UseForAssembly(s, id, can);
+                AddStock(s, designId, bin, can);
+            }
+            double wait = units - can;
+            if (wait <= 0) return;
+            var bank = s.DieBank.FirstOrDefault(x => x.DesignId == designId && x.Bin == bin);
+            if (bank == null) s.DieBank.Add(bank = new StockItem { DesignId = designId, Bin = bin });
+            bank.Units += wait;
+        }
+
+        /// <summary>Takes companion dies out of stock for packaging, best bins first (not counted as sales).</summary>
+        static void UseForAssembly(GameState s, string designId, double units)
+        {
+            var c = s.Design(designId);
+            var order = c == null ? new List<string>() : Binning.BinsFor(c).Select(b => b.Name).ToList();
+            foreach (var it in s.Inventory.Where(x => x.DesignId == designId).OrderBy(x => order.IndexOf(x.Bin) < 0 ? 99 : order.IndexOf(x.Bin)).ToList())
+            {
+                double t = Math.Min(units, it.Units);
+                it.Units -= t;
+                units -= t;
+                if (units <= 0) break;
+            }
+        }
+
+        /// <summary>Packages what it can from the die bank now that more companion dies may be in stock.</summary>
+        static void AssembleFromBank(GameState s)
+        {
+            foreach (var bank in s.DieBank.ToList())
+            {
+                s.DieBank.Remove(bank);
+                if (s.Design(bank.DesignId) != null && bank.Units >= 1) Assemble(s, bank.DesignId, bank.Bin, bank.Units);
+            }
+        }
+
         public static void ReceiveLots(GameState s)
         {
             foreach (var f in s.Fabs)
@@ -188,7 +235,7 @@ namespace SiliconeTycoon.Sim
                     if (!lot.Done || lot.Delivered) continue;
                     if (lot.Bins != null && lot.DesignId != null)
                         foreach (var kv in lot.Bins)
-                            if (kv.Key != Binning.Scrap) AddStock(s, lot.DesignId, kv.Key, kv.Value);
+                            if (kv.Key != Binning.Scrap) Assemble(s, lot.DesignId, kv.Key, kv.Value);
                     lot.Delivered = true;
                 }
         }
@@ -682,6 +729,7 @@ namespace SiliconeTycoon.Sim
                 r.RevenueThisMonth = 0;
                 r.CostThisMonth = 0;
             }
+            AssembleFromBank(s);
             var records = d.Segments.ToDictionary(x => x.Id, x => new MarketRecord
             {
                 Month = month,

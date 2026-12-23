@@ -137,6 +137,20 @@ namespace SiliconeTycoon.Sim
         public double Yield = 0.99;
         /// <summary>Heat the package can draw out of the hottest spot on the die, W per mm².</summary>
         public double MaxWPerMm2 = 0.15;
+        /// <summary>DIP, PLCC, QFP, PGA, SOJ, TSOP, BGA, MCM: for display.</summary>
+        public string Family;
+        /// <summary>Fastest the chip's external bus can run through this package's leads and bond wires (0 = no limit): a faster core runs at a multiple of it.</summary>
+        public double MaxBusMHz;
+        /// <summary>Current one supply pin (or bump) carries: a hungry chip needs extra power and ground pins.</summary>
+        public double AmpsPerPin = 0.5;
+        /// <summary>Hottest the silicon may run, °C. MaxPowerW is what the package sheds bare at a 45 °C box temperature.</summary>
+        public double TjMaxC = 85;
+        /// <summary>Flip chip: solder bumps over the whole die instead of bond wires at its edge, so I/O can sit anywhere and dies aren't pad-limited.</summary>
+        public bool FlipChip;
+        /// <summary>Dies the package holds: more than one is a multi-chip module (side by side) or a stacked package.</summary>
+        public int MaxDies = 1;
+        /// <summary>Several dies stacked on top of each other: the footprint is the biggest die, but the heat has further to go.</summary>
+        public bool Stacked;
     }
 
     /// <summary>Static game data loaded from the JSON files in /data.</summary>
@@ -273,6 +287,9 @@ namespace SiliconeTycoon.Sim
                 if (x.Kind == ClientKind.Asic && (Segment(x.SegmentId) == null || !Curves.Valid(x.Units))) p.Add($"{x.Id}: an ASIC client needs a SegmentId and Units");
                 if (x.CycleMonths < 6 || x.LeadMonths < 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad cycle, lead time or price factor");
             }
+            foreach (var x in Packages)
+                if (x.Pins <= 0 || x.MaxPowerW <= 0 || x.MaxDieMm2 <= 0 || x.MaxDies < 1 || x.AmpsPerPin <= 0 || x.TjMaxC <= DesignLab.BoxTempC || x.MaxBusMHz < 0)
+                    p.Add($"{x.Id}: bad pins, power, die size, dies, amps per pin, junction limit or bus speed");
             foreach (var g in Partners.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate partner id {g.Key}");
             foreach (var x in Partners)
                 if (x.Reach <= 0 || x.Reach > 1 || x.MinMargin < 0 || x.MinMargin >= 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad reach, margin or price factor");

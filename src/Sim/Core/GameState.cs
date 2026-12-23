@@ -60,6 +60,8 @@ namespace SiliconeTycoon.Sim
         public List<DesignTeam> DesignTeams = new List<DesignTeam>();
 
         public List<StockItem> Inventory = new List<StockItem>();
+        /// <summary>Tested dies of multi-chip products waiting for their companion dies before they can be packaged.</summary>
+        public List<StockItem> DieBank = new List<StockItem>();
         public List<Listing> Listings = new List<Listing>();
         public List<Rfq> Rfqs = new List<Rfq>();
         public List<Contract> Contracts = new List<Contract>();

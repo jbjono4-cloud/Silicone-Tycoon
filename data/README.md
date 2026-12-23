@@ -52,6 +52,8 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 
 `Pins`, `MaxPowerW` and `MaxDieMm2` limit what fits; `MaxWPerMm2` is the heat the package can draw from the hottest spot; `Cost` (1970 dollars) is added per chip; `Yield` is the share surviving assembly.
 
+Package fields beyond pins, power, die size, cost and yield: `Family` (DIP, PLCC, QFP, PGA, SOJ, TSOP, BGA, MCM), `MaxBusMHz` (fastest external bus the leads carry; a faster core runs at a multiple), `AmpsPerPin` (current per supply pin: hungry chips need extra power and ground pins), `TjMaxC` (hottest the silicon may run; `MaxPowerW` is what the package sheds bare in a 45 °C box, more with a heatsink or fan on the chip), `FlipChip` (bumps over the whole die: no pad limit, I/O anywhere), `MaxDies` and `Stacked` (multi-chip modules side by side, or stacked dies).
+
 ## segments.json
 
 `From`/`To` bound the years a segment exists. Metric `Memory` segments are DRAM densities: `Need` is the capacity in Kbit, and a part qualifies only for its exact density. `Demand` (chips a month), `Price` (1970 dollars per chip) and `Need` (performance a competitive chip has, in the segment's `Metric`: `Control`, `Compute` or `Graphics`) are `[[year, value], ...]` tables. `OpenShare` is the share bought through distributors; `PriceSensitivity` and `PerfWeight` shape how buyers score chips; `MaxPowerW` is what customers' products can cool and `MaxPins` the biggest package boards take. `Wants` lists features buyers look for: `{Feature, From, Weight, RequiredFrom}` — lacking one multiplies a chip's appeal by `1 - Weight`; from `RequiredFrom` distributors won't stock chips without it and requests insist on it.

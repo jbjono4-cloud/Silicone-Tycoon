@@ -331,11 +331,16 @@ namespace SiliconeTycoon.UI
             box.AddChild(Ui.Row("Package", D.Package(draft.PackageId)?.Name ?? "—"));
             box.AddChild(Ui.Row("Transistors", $"{st.Transistors:N0}"));
             box.AddChild(Ui.Row("Features", st.Features.Count == 0 ? "none" : Features.List(st.Features)));
-            box.AddChild(Ui.Row("Pins", $"{st.PinsNeeded} needed · {st.PadsSupplied} pads · {st.PackagePins}-pin package"));
+            box.AddChild(Ui.Row("Pins", $"{st.PinsNeeded} needed ({st.SupplyPins} power and ground) · {st.PadsSupplied} pads · {st.PackagePins}-pin package"));
+            if ((draft.Companions?.Count ?? 0) > 0)
+                box.AddChild(Ui.Row("In the package", string.Join(" + ", new[] { draft.Name }.Concat(draft.Companions.Select(id => S.Design(id)?.Name ?? "?"))) + $" · {st.FootprintMm2:0.0} mm²"));
             if (st.RamBytes > 0 || st.RomBytes > 0) box.AddChild(Ui.Row("Memory", $"{st.RamBytes:N0} B RAM · {st.RomBytes:N0} B ROM"));
             box.AddChild(Ui.Row("Die", $"{draft.DieW:0.00} × {draft.DieH:0.00} mm = {st.DieAreaMm2:0.0} mm² ({st.Utilisation:P0} used)"));
             box.AddChild(Ui.Row("Clock", $"{st.ClockMHz:0.00} MHz rated, {st.MaxClockMHz:0.00} typical"));
             box.AddChild(Ui.Row("Power", $"{st.PowerW:0.00} W (market limit {seg.MaxPowerW:0.#} W)", st.PowerW > seg.MaxPowerW ? Ui.Bad : null));
+            if (st.PowerLimitW > 0)
+                box.AddChild(Ui.Row("Package", $"sheds {st.PowerLimitW:0.#} W with {DesignLab.CoolingName(draft.Cooling)} · silicon at {st.JunctionC:0} °C · bus {st.BusMHz:0.#} MHz",
+                                    st.PowerW > st.PowerLimitW ? Ui.Bad : st.PowerW > st.PowerLimitW * 0.85 ? Ui.Warn : null));
             if (!double.IsInfinity(st.HeatLimit))
                 box.AddChild(Ui.Row("Hottest spot", $"{st.PeakHeat:0.000} of {st.HeatLimit:0.00} W/mm² (heat allows {Math.Min(st.ThermalClockMHz, 999):0.00} MHz)", st.PeakHeat > st.HeatLimit ? Ui.Bad : st.PeakHeat > st.HeatLimit * 0.85 ? Ui.Warn : null));
             if (st.CongestionLoss > 0) box.AddChild(Ui.Row("Routing congestion", $"−{st.CongestionLoss:P0} clock at {st.Utilisation:P0} full", Ui.Warn));
@@ -599,9 +604,54 @@ namespace SiliconeTycoon.UI
             var pkgs = D.Packages.Where(p => p.Year <= S.Year).OrderBy(p => p.Pins).ThenBy(p => p.Cost).ToList();
             var pkgRow = Ui.H(8);
             pkgRow.AddChild(Ui.L("Package", 13, Ui.Muted));
-            pkgRow.AddChild(Ui.Options(pkgs.Select(p => $"{p.Name}: {p.Pins} pins, {p.MaxPowerW:0.#} W, up to {p.MaxDieMm2:0} mm², {Format.Money(p.Cost * S.Inflation)}").ToArray(),
-                pkgs.FindIndex(p => p.Id == draft.PackageId), i => { draft.PackageId = pkgs[i].Id; Edited(draft.UseDesignHouse); }));
+            pkgRow.AddChild(Ui.Options(pkgs.Select(p => $"{p.Name}: {p.Pins} pins, {p.MaxPowerW:0.#} W bare, " +
+                                                         (p.MaxBusMHz > 0 ? $"bus to {p.MaxBusMHz:0} MHz, " : "") +
+                                                         $"up to {p.MaxDieMm2:0} mm²{(p.FlipChip ? ", flip chip" : "")}{(p.MaxDies > 1 ? $", {p.MaxDies} dies{(p.Stacked ? " stacked" : "")}" : "")}, {Format.Money(p.Cost * S.Inflation)}").ToArray(),
+                pkgs.FindIndex(p => p.Id == draft.PackageId), i =>
+                {
+                    draft.PackageId = pkgs[i].Id;
+                    int room = Math.Max(0, pkgs[i].MaxDies - 1);
+                    if (draft.Companions.Count > room) draft.Companions.RemoveRange(room, draft.Companions.Count - room);
+                    Edited(draft.UseDesignHouse);
+                }));
             editTools.AddChild(pkgRow);
+
+            var coolings = DesignLab.CoolingsAt(S.Year).ToList();
+            if (coolings.Count > 1)
+            {
+                var coolRow = Ui.H(8);
+                coolRow.AddChild(Ui.L("Cooling", 13, Ui.Muted));
+                coolRow.AddChild(Ui.Options(coolings.Select(x => x == ChipCooling.None ? "None" :
+                        $"{char.ToUpper(DesignLab.CoolingName(x)[0])}{DesignLab.CoolingName(x).Substring(1)}: ×{DesignLab.CoolingFactor(x):0.##} power, {Format.Money(DesignLab.CoolingCost(x) * S.Inflation)} a chip").ToArray(),
+                    Math.Max(0, coolings.IndexOf(draft.Cooling)), i => { draft.Cooling = coolings[i]; Edited(draft.UseDesignHouse); }));
+                editTools.AddChild(coolRow);
+            }
+
+            var package = D.Package(draft.PackageId);
+            if (package != null && package.MaxDies > 1)
+            {
+                var others = S.Designs.Where(x => x.Stage == DesignStage.Released && x.Id != draft.Id && (x.Companions?.Count ?? 0) == 0 && x.CustomFor == null).ToList();
+                for (int slot = 0; slot < package.MaxDies - 1; slot++)
+                {
+                    int k = slot;
+                    var row = Ui.H(8);
+                    row.AddChild(Ui.L(package.Stacked ? $"Stacked die {k + 2}" : $"Second die{(k > 0 ? $" {k + 2}" : "")}", 13, Ui.Muted));
+                    string current = k < draft.Companions.Count ? draft.Companions[k] : null;
+                    var names = new[] { "None" }.Concat(others.Select(x => $"{x.Name} ({x.DieAreaMm2:0.#} mm², {x.Stats?.PowerW:0.##} W" +
+                                                                         (x.Stats?.RamBytes > 0 ? $", {x.Stats.RamBytes / 1024.0:0.#} KB" : "") +
+                                                                         (x.Stats?.DramKbits > 0 ? $", {x.Stats.DramKbits:0}K" : "") + ")")).ToArray();
+                    row.AddChild(Ui.Options(names, current == null ? 0 : others.FindIndex(x => x.Id == current) + 1, i =>
+                    {
+                        while (draft.Companions.Count <= k) draft.Companions.Add(null);
+                        draft.Companions[k] = i == 0 ? null : others[i - 1].Id;
+                        draft.Companions.RemoveAll(x => x == null);
+                        Edited(draft.UseDesignHouse);
+                    }));
+                    editTools.AddChild(row);
+                }
+                editTools.AddChild(Ui.Wrap("Each chip made uses one of each companion die from your stock; dies wait in the die bank until companions are there. " +
+                                           "A cache die adds its memory to the processor's; a second memory die adds its capacity.", 12, Ui.Muted));
+            }
 
             RefreshBins();
         }

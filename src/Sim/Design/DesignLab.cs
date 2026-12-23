@@ -47,6 +47,20 @@ namespace SiliconeTycoon.Sim
 
         public static double PadPitch(ProcessNodeDef n) => PadPitchAt10um * Math.Sqrt(FeatureScale(n));
 
+        // ---- packaging
+        /// <summary>Air temperature inside the customer's box, °C.</summary>
+        public const double BoxTempC = 45;
+        /// <summary>Share of dies that pass testing as bare dies (known good die) and survive multi-chip assembly.</summary>
+        public const double KgdYield = 0.97;
+        public static int CoolingYear(ChipCooling c) => c switch { ChipCooling.Heatsink => 1975, ChipCooling.Fan => 1989, _ => 0 };
+        /// <summary>How much more power a package sheds with this cooling (the heatsink cuts the case-to-air resistance by 60%, a fan by 85%).</summary>
+        public static double CoolingFactor(ChipCooling c) => c switch { ChipCooling.Heatsink => 1.8, ChipCooling.Fan => 2.75, _ => 1 };
+        /// <summary>Per chip, 1970 dollars.</summary>
+        public static double CoolingCost(ChipCooling c) => c switch { ChipCooling.Heatsink => 0.3, ChipCooling.Fan => 2.0, _ => 0 };
+        public static string CoolingName(ChipCooling c) => c switch { ChipCooling.Heatsink => "heatsink", ChipCooling.Fan => "fan and heatsink", _ => "no cooling" };
+        public static IEnumerable<ChipCooling> CoolingsAt(int year) =>
+            new[] { ChipCooling.None, ChipCooling.Heatsink, ChipCooling.Fan }.Where(x => year >= CoolingYear(x));
+
         /// <summary>A block's numbers after the design's choices (pipeline stages, size, cell library).</summary>
         public struct EffBlock
         {
@@ -241,8 +255,9 @@ namespace SiliconeTycoon.Sim
             for (int i = 0; i < defs.Count; i++)
                 for (int j = i + 1; j < defs.Count; j++)
                     if (Overlaps(defs[i].p, defs[j].p)) st.Add(2, $"The {defs[i].b.Name} overlaps the {defs[j].b.Name}.");
-            foreach (var (p, b, _) in defs.Where(x => x.b.Kind == BlockKind.Io))
-                if (!OnEdge(c, p)) st.Add(2, $"The {b.Name} must touch the die edge: bond wires can't reach the middle.");
+            if (pkg?.FlipChip != true)   // flip chip: bumps over the whole die, so I/O can sit anywhere
+                foreach (var (p, b, _) in defs.Where(x => x.b.Kind == BlockKind.Io))
+                    if (!OnEdge(c, p)) st.Add(2, $"The {b.Name} must touch the die edge: bond wires can't reach the middle.");
             if (st.Utilisation < 0.6 && st.DieAreaMm2 > 0)
                 st.Add(1, $"{1 - st.Utilisation:P0} of the die is empty. You pay for that silicon on every wafer.");
 
@@ -254,6 +269,25 @@ namespace SiliconeTycoon.Sim
             st.DramKbits = defs.Sum(x => (double)x.e.Bits) / 1024.0;
             st.Features = Features.Of(d, c).OrderBy(f => f).ToList();
 
+            // ---- companion dies in a multi-chip or stacked package
+            var comps = new List<ChipDesign>();
+            foreach (var id in c.Companions ?? new List<string>())
+            {
+                var cd = s.Design(id);
+                if (cd == null) { st.Add(2, "A companion die in this package no longer exists."); continue; }
+                if (cd.Id == c.Id || (cd.Companions?.Count ?? 0) > 0) { st.Add(2, $"The {cd.Name} can't go in this package."); continue; }
+                if (cd.Stats == null || cd.Stage != DesignStage.Released) { st.Add(2, $"Release the {cd.Name} before packaging it with this chip."); continue; }
+                comps.Add(cd);
+            }
+            if (comps.Count > 0 && (pkg == null || pkg.MaxDies < 1 + comps.Count))
+                st.Add(2, $"The {pkg?.Name ?? "package"} holds {pkg?.MaxDies ?? 1} die{((pkg?.MaxDies ?? 1) == 1 ? "" : "s")}; this chip needs {1 + comps.Count}.");
+            foreach (var cd in comps)
+            {
+                st.RamBytes += cd.Stats.RamBytes;            // a cache die beside the core, at package speed
+                st.DramKbits += cd.Stats.DramKbits;          // a second memory die doubles the part
+                st.Features = st.Features.Union(cd.Stats.Features).OrderBy(f => f).ToList();
+            }
+
             // ---- pins and pads
             st.PadsSupplied = defs.Where(x => x.b.Kind == BlockKind.Io).Sum(x => x.e.Pins);
             st.PinsNeeded = defs.Where(x => x.b.Kind != BlockKind.Io).Sum(x => x.e.Pins) + OverheadPins;
@@ -261,10 +295,15 @@ namespace SiliconeTycoon.Sim
             if (st.PadsSupplied == 0) st.Add(2, "Add an I/O ring: a chip needs pads to talk to the outside world.");
             else if (st.PadsSupplied < st.PinsNeeded) st.Add(2, $"The chip needs {st.PinsNeeded} pins but the I/O ring has {st.PadsSupplied} pads.");
             if (pkg != null && st.PadsSupplied > pkg.Pins) st.Add(2, $"The {pkg.Name} has {pkg.Pins} pins; the I/O ring has {st.PadsSupplied} pads.");
-            if (pkg != null && st.DieAreaMm2 > pkg.MaxDieMm2) st.Add(2, $"A {st.DieAreaMm2:0.0} mm² die won't fit the {pkg.Name} (max {pkg.MaxDieMm2:0} mm²).");
+            st.FootprintMm2 = pkg?.Stacked == true
+                ? comps.Select(x => x.DieAreaMm2).Append(st.DieAreaMm2).Max()
+                : st.DieAreaMm2 + comps.Sum(x => x.DieAreaMm2);
+            if (pkg != null && st.FootprintMm2 > pkg.MaxDieMm2)
+                st.Add(2, comps.Count == 0 ? $"A {st.DieAreaMm2:0.0} mm² die won't fit the {pkg.Name} (max {pkg.MaxDieMm2:0} mm²)."
+                                           : $"The dies take {st.FootprintMm2:0.0} mm²; the {pkg.Name} has room for {pkg.MaxDieMm2:0} mm².");
             st.PadPerimeterMm = st.PadsSupplied * PadPitch(n);
             double perimeter = 2 * (c.DieW + c.DieH);
-            if (st.PadsSupplied > 0 && perimeter < st.PadPerimeterMm - Eps)
+            if (pkg?.FlipChip != true && st.PadsSupplied > 0 && perimeter < st.PadPerimeterMm - Eps)
                 st.Add(2, $"Pad-limited: {st.PadsSupplied} bond pads need {st.PadPerimeterMm:0.0} mm of die edge, but the die's edge is {perimeter:0.0} mm. Make the die bigger or use fewer pads.");
 
             // ---- clock: slowest block, the worst weighted wire, congestion, layout and timing effort
@@ -298,11 +337,30 @@ namespace SiliconeTycoon.Sim
 
             // ---- power: P = Σ(activity × transistors) × C × V² × f
             double perTransistorW = CapPerTransistor(n) * n.Voltage * n.Voltage * st.ClockMHz * 1e6;
-            st.PowerW = defs.Sum(x => x.e.Activity * x.e.Transistors) * perTransistorW;
+            st.DiePowerW = defs.Sum(x => x.e.Activity * x.e.Transistors) * perTransistorW;
+            st.PowerW = st.DiePowerW + comps.Sum(x => x.Stats.PowerW);
+            if (s.Year < CoolingYear(c.Cooling)) st.Add(2, $"A {CoolingName(c.Cooling)} on a chip isn't available until {CoolingYear(c.Cooling)}.");
             if (pkg != null)
             {
-                if (st.PowerW > pkg.MaxPowerW) st.Add(2, $"The chip draws {st.PowerW:0.00} W; the {pkg.Name} can shed {pkg.MaxPowerW:0.0} W.");
-                else if (st.PowerW > pkg.MaxPowerW * 0.85) st.Add(1, $"{st.PowerW:0.00} W is close to the {pkg.Name}'s {pkg.MaxPowerW:0.0} W limit.");
+                st.PowerLimitW = pkg.MaxPowerW * CoolingFactor(c.Cooling);
+                st.JunctionC = BoxTempC + st.PowerW * (pkg.TjMaxC - BoxTempC) / Math.Max(1e-9, st.PowerLimitW);
+                string with = c.Cooling == ChipCooling.None ? "" : $" with a {CoolingName(c.Cooling)}";
+                if (st.PowerW > st.PowerLimitW)
+                    st.Add(2, $"The {(comps.Count > 0 ? "package" : "chip")} draws {st.PowerW:0.00} W; the {pkg.Name}{with} can shed {st.PowerLimitW:0.0} W (the silicon would reach {st.JunctionC:0} °C of {pkg.TjMaxC:0}).");
+                else if (st.PowerW > st.PowerLimitW * 0.85) st.Add(1, $"{st.PowerW:0.00} W is close to the {pkg.Name}{with}'s {st.PowerLimitW:0.0} W limit: the silicon runs at {st.JunctionC:0} °C.");
+
+                // power delivery: every supply pin carries only so much current
+                double amps = st.PowerW / Math.Max(0.1, n.Voltage);
+                st.SupplyPins = 2 * Math.Max(1, (int)Math.Ceiling(amps / Math.Max(0.01, pkg.AmpsPerPin)));
+                int extra = Math.Max(0, st.SupplyPins - 2);   // two are counted in every chip's overhead
+                if (extra > 0)
+                {
+                    st.PinsNeeded += extra;
+                    if (!pkg.FlipChip && st.PadsSupplied > 0 && st.PadsSupplied < st.PinsNeeded)
+                        st.Add(2, $"{amps:0.0} A needs {st.SupplyPins} power and ground pins: with them the chip needs {st.PinsNeeded} pads, and the I/O ring has {st.PadsSupplied}.");
+                    if (st.PinsNeeded > pkg.Pins)
+                        st.Add(2, $"{amps:0.0} A needs {st.SupplyPins} power and ground pins: with them the chip needs {st.PinsNeeded} pins, and the {pkg.Name} has {pkg.Pins}.");
+                }
             }
 
             // ---- hot spots: each block's own heat per mm² plus part of its neighbours'
@@ -316,7 +374,7 @@ namespace SiliconeTycoon.Sim
                 st.BlockHeat[defs[i].p.Id ?? i.ToString()] = h;
                 if (h > st.PeakHeat) { st.PeakHeat = h; hottest = i; }
             }
-            st.HeatLimit = pkg?.MaxWPerMm2 ?? double.PositiveInfinity;
+            st.HeatLimit = pkg == null ? double.PositiveInfinity : pkg.MaxWPerMm2 * Math.Sqrt(CoolingFactor(c.Cooling)) * (pkg.Stacked ? 0.8 : 1);
             st.ThermalClockMHz = st.PeakHeat > 0 ? st.ClockMHz * st.HeatLimit / st.PeakHeat : double.PositiveInfinity;
             if (pkg != null && hottest >= 0)
             {
@@ -332,7 +390,11 @@ namespace SiliconeTycoon.Sim
             double clock = st.ClockMHz;
             double ipc = defs.Where(x => x.b.Kind == BlockKind.Core).Sum(x => x.e.Ipc);
             double bwBoost = defs.Sum(x => x.e.BandwidthBoost);
-            double bandwidth = defs.Where(x => x.b.Kind == BlockKind.MemoryInterface).Sum(x => x.e.BytesPerClock) * clock * (1 + bwBoost);
+            // the external bus runs no faster than the package's leads allow: a faster core runs at a multiple of it
+            st.BusMHz = pkg != null && pkg.MaxBusMHz > 0 ? Math.Min(clock, pkg.MaxBusMHz) : clock;
+            double bandwidth = defs.Where(x => x.b.Kind == BlockKind.MemoryInterface).Sum(x => x.e.BytesPerClock) * st.BusMHz * (1 + bwBoost);
+            if (st.BusMHz < clock - Eps && defs.Any(x => x.b.Kind == BlockKind.MemoryInterface))
+                st.Add(0, $"The {pkg.Name}'s leads carry the bus at {st.BusMHz:0.#} MHz: the core runs at {clock / st.BusMHz:0.#}× the bus.");
             double need = ipc * clock * 0.6;
             double memFactor = need <= 0 ? 0 : bandwidth <= 0 ? 0.4 : Math.Min(1.0, 0.4 + 0.6 * bandwidth / need);
             double ramFactor = 1 + 0.1 * Math.Log2(1 + st.RamBytes / 16.0);
@@ -357,7 +419,11 @@ namespace SiliconeTycoon.Sim
             else
             {
                 double good = st.DiesPerWafer * st.YieldEstimate * (pkg?.Yield ?? 1);
-                st.CostPerGoodDie = good > 0 ? n.WaferCost * infl / good + (pkg?.Cost ?? 0) * infl : double.PositiveInfinity;
+                // companions: their own die cost (not their package or cooling), and assembly losses on every die in the module
+                double companions = comps.Sum(x => x.Stats.CostPerGoodDie - ((d.Package(x.PackageId)?.Cost ?? 0) + CoolingCost(x.Cooling)) * infl);
+                st.CostPerGoodDie = good > 0
+                    ? (n.WaferCost * infl / good + ((pkg?.Cost ?? 0) + CoolingCost(c.Cooling)) * infl + companions) / Math.Pow(KgdYield, comps.Count)
+                    : double.PositiveInfinity;
             }
 
             // ---- development cost
@@ -413,10 +479,10 @@ namespace SiliconeTycoon.Sim
             }
             c.DieW = Math.Round(maxX + 0.005, 2);
             c.DieH = Math.Round(y + rowH + 0.005, 2);
-            // pad-limited: grow the die until the edge holds every pad
+            // pad-limited: grow the die until the edge holds every pad (flip chip has bumps everywhere, so it never is)
             var n = d.Node(c.NodeId);
             int pads = c.Blocks.Select(p => d.Block(p.BlockId)).Where(b => b?.Kind == BlockKind.Io).Sum(b => b.Pins);
-            if (n != null && pads > 0)
+            if (n != null && pads > 0 && d.Package(c.PackageId)?.FlipChip != true)
             {
                 double need = pads * PadPitch(n);
                 while (2 * (c.DieW + c.DieH) < need) { c.DieW = Math.Round(c.DieW + 0.1, 2); c.DieH = Math.Round(c.DieH + 0.1, 2); }
@@ -517,9 +583,10 @@ namespace SiliconeTycoon.Sim
                                 {
                                     if (io.Pins < pinsNeeded) continue;
                                     foreach (var pkg in pkgs)
+                                    foreach (var cooling in CoolingsAt(year))
                                     {
                                         if (pkg.Pins < io.Pins) continue;
-                                        var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id };
+                                        var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id, Cooling = cooling };
                                         int i = 1;
                                         foreach (var (b, scale) in picked) c.Blocks.Add(new PlacedBlock { Id = "b" + i++, BlockId = b.Id, Scale = scale });
                                         c.Blocks.Add(new PlacedBlock { Id = "b" + i++, BlockId = io.Id });

@@ -56,11 +56,14 @@ namespace SiliconeTycoon.Sim
         public static HashSet<string> Of(GameData d, ChipDesign c) =>
             new HashSet<string>(c.Blocks.Select(p => d.Block(p.BlockId)).Where(b => b != null).SelectMany(b => b.Features));
 
-        /// <summary>Features of chips sold in a bin: the bin's own list, or everything the chip has.</summary>
+        /// <summary>Features of chips sold in a bin: the bin's own list, or everything the chip (and any companion die in its package) has.</summary>
         public static HashSet<string> OfBin(GameData d, ChipDesign c, string bin)
         {
             var b = Binning.BinsFor(c).FirstOrDefault(x => x.Name == bin);
-            return b?.Features != null ? new HashSet<string>(b.Features) : Of(d, c);
+            if (b?.Features != null) return new HashSet<string>(b.Features);
+            var all = Of(d, c);
+            if (c.Stats?.Features != null) all.UnionWith(c.Stats.Features);
+            return all;
         }
 
         /// <summary>
