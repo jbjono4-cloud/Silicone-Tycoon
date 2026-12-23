@@ -1,0 +1,28 @@
+[
+  {"Id": "home_boom", "Name": "The home computer boom", "Year": 1978, "StartType": "Integrated", "Cash": 4000000, "Engineers": 10, "Rep": 0.15,
+   "Text": "1978: home computers are about to explode. You run a young chip maker with a 5 µm fab in California, a home computer processor and a calculator chip on sale. Grow with the boom, and be ready for the crash that follows.",
+   "Fabs": [{"NodeId": "n5um", "LocationId": "us_ca", "Capacity": 1500, "LearningMonths": 18, "AgeMonths": 12}],
+   "Chips": [{"SegmentId": "home"}, {"SegmentId": "embedded"}],
+   "EndYear": 1984, "Goals": [{"Kind": "Revenue", "Value": 12000000}, {"Kind": "Survive"}]},
+
+  {"Id": "meridian", "Name": "Run the market leader", "Year": 1980, "TakeOver": "meridian", "Cash": 25000000,
+   "Text": "1980: you're put in charge of Meridian Integrated, the biggest name in the business. The personal computer is coming. Make sure its processors are yours.",
+   "EndYear": 1990, "Goals": [{"Kind": "Share", "SegmentId": "pc", "Value": 0.25}, {"Kind": "Revenue", "Value": 60000000}]},
+
+  {"Id": "memory_war", "Name": "The memory war", "Year": 1984, "TakeOver": "cascade", "Cash": 8000000,
+   "Text": "1984: you take over Cascade Memories, an American DRAM maker. Japanese makers are about to flood the market, and the Koreans are coming. Stay in memory and keep a real share of the 1M generation.",
+   "EndYear": 1989, "Goals": [{"Kind": "Survive"}, {"Kind": "Share", "SegmentId": "dram1m", "Value": 0.1}]},
+
+  {"Id": "second_source", "Name": "The second source", "Year": 1985, "StartType": "Fabless", "Cash": 8000000, "Engineers": 20, "Rep": 0.05,
+   "Text": "1985: PC makers want a second supplier for their processors. You have twenty engineers, no fab and a few million dollars. Rent wafers, design well and take a share of the PC market.",
+   "EndYear": 1992, "Goals": [{"Kind": "Share", "SegmentId": "pc", "Value": 0.1}, {"Kind": "Revenue", "Value": 30000000}]},
+
+  {"Id": "pure_play", "Name": "Pure play", "Year": 1987, "StartType": "Foundry", "Cash": 15000000, "Engineers": 6, "Rep": 0.1,
+   "Text": "1987: a government-backed foundry in Taiwan with a new 1.5 µm fab. Make nothing of your own: make everyone else's chips, better and cheaper than they can.",
+   "Fabs": [{"NodeId": "n1_5um", "LocationId": "tw", "Capacity": 4000, "LearningMonths": 6, "AgeMonths": 3}],
+   "EndYear": 1995, "Goals": [{"Kind": "FoundryRevenue", "Value": 50000000}, {"Kind": "Survive"}]},
+
+  {"Id": "accelerated", "Name": "Graphics accelerated", "Year": 1990, "StartType": "Fabless", "Cash": 6000000, "Engineers": 25, "Rep": 0.05,
+   "Text": "1990: windowed desktops are coming to every PC, and they need graphics accelerators. A fabless start-up with twenty-five engineers: design the chips, sign the board makers, own the card market.",
+   "EndYear": 1995, "Goals": [{"Kind": "Share", "SegmentId": "cards", "Value": 0.15}]}
+]

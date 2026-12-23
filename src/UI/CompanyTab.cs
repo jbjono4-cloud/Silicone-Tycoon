@@ -10,8 +10,8 @@ namespace SiliconeTycoon.UI
     /// <summary>The company at a glance: last month's books, the bank, history charts, auto-pause settings and news.</summary>
     public partial class CompanyTab : GameTab
     {
-        VBoxContainer alerts, books, bank, standing, decisions, world, model, divisions, spin;
-        PanelContainer decisionCard, divisionCard, spinCard;
+        VBoxContainer alerts, books, bank, standing, decisions, world, model, divisions, spin, goals;
+        PanelContainer decisionCard, divisionCard, spinCard, goalCard;
         // the spin-off planner's choices, kept between refreshes
         HashSet<string> spinFabs;
         int spinKeep = 3;
@@ -30,6 +30,12 @@ namespace SiliconeTycoon.UI
             var ls = Ui.Scroll(left);
             ls.SizeFlagsStretchRatio = 1.3f;
             AddChild(ls);
+
+            var (gc, gb) = Ui.CardV("Scenario");
+            goalCard = gc;
+            goals = Ui.V(4);
+            gb.AddChild(goals);
+            left.AddChild(gc);
 
             var (dc, db) = Ui.CardV("Decisions waiting");
             decisionCard = dc;
@@ -120,6 +126,7 @@ namespace SiliconeTycoon.UI
         public override void Refresh()
         {
             if (S == null || books == null) return;
+            RefreshGoals();
             RefreshDecisions();
             RefreshWorld();
             RefreshAlerts();
@@ -320,6 +327,26 @@ namespace SiliconeTycoon.UI
             else pay.AddChild(Ui.L($"{sub.PayoutRatio:P0} of profit (the board decides: you need over half the shares)", 13));
             box.AddChild(pay);
             return box;
+        }
+
+        void RefreshGoals()
+        {
+            Ui.Clear(goals);
+            var sc = S.Scenario;
+            goalCard.Visible = sc != null;
+            if (sc == null) return;
+            goals.AddChild(Ui.Title(sc.Name, 15));
+            if (sc.Goals.Count == 0) return;
+            string when = S.ScenarioResult == "won" ? "Won." : S.ScenarioResult == "lost" ? "Not won, but you can play on." : $"Judged at the end of {sc.EndYear}.";
+            goals.AddChild(Ui.L(when, 13, S.ScenarioResult == "won" ? Ui.Ok : S.ScenarioResult == "lost" ? Ui.Bad : Ui.Muted));
+            foreach (var g in sc.Goals)
+            {
+                var p = Scenarios.Progress(D, S, g);
+                var row = Ui.H(8);
+                row.AddChild(Ui.Wrap((p.Met ? "✓ " : "· ") + p.Text, 13, p.Met ? Ui.Ok : Ui.Fg));
+                if (g.Kind != GoalKind.Survive) row.AddChild(Ui.Bar(Math.Min(p.Current, p.Target), p.Target, p.Met ? Ui.Ok : Ui.Accent));
+                goals.AddChild(row);
+            }
         }
 
         void RefreshDecisions()

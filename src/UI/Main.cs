@@ -87,7 +87,7 @@ namespace SiliconeTycoon.UI
             ReadText("res://data/blocks.json"), ReadText("res://data/packages.json"),
             ReadText("res://data/segments.json"), ReadText("res://data/customers.json"), ReadText("res://data/rivals.json"),
             ReadText("res://data/events.json"), ReadText("res://data/foundries.json"), ReadText("res://data/clients.json"),
-            ReadText("res://data/partners.json"));
+            ReadText("res://data/partners.json"), ReadText("res://data/scenarios.json"));
 
         // ================= start menu =================
         void ShowStart()
@@ -115,8 +115,36 @@ namespace SiliconeTycoon.UI
 
             box.AddChild(Ui.Heading("Start"));
             var defaults = new NewGameOptions();
-            box.AddChild(Ui.Wrap($"Campaign: January 1970, a newly founded company with {Format.Big(defaults.StartingCash)}, {defaults.StartingEngineers} design engineers and the 10 µm process. " +
-                                 "Meridian Integrated and Kestrel Devices are already in the business.", 14));
+            string campaignText = $"Campaign: January 1970, a newly founded company with {Format.Big(defaults.StartingCash)}, {defaults.StartingEngineers} design engineers and the 10 µm process. " +
+                                  "Meridian Integrated and Kestrel Devices are already in the business.";
+            var modes = new List<string> { "Found a company in 1970" };
+            modes.AddRange(D.Scenarios.Select(sc => $"{sc.Year}: {sc.Name}"));
+            modes.Add("Take over a company");
+            int mode = 0;
+            int takeYear = 1980;
+            string takeRival = null;
+            var startDesc = Ui.Wrap(campaignText, 14);
+            var takeRow = Ui.H(10);
+            var rivalHolder = Ui.H(6);
+            void FillRivals()
+            {
+                Ui.Clear(rivalHolder);
+                var cands = Scenarios.TakeOverCandidates(D, takeYear);
+                if (cands.Count == 0) { takeRival = null; return; }
+                if (!cands.Any(r => r.Id == takeRival)) takeRival = cands[0].Id;
+                rivalHolder.AddChild(Ui.Options(cands.Select(r => $"{r.Name} ({r.Country})").ToArray(), cands.FindIndex(r => r.Id == takeRival), i => takeRival = cands[i].Id));
+            }
+            takeRow.AddChild(Ui.L("Year", 13, Ui.Muted));
+            takeRow.AddChild(Ui.Spin(Calendar.StartYear, 1995, 1, takeYear, v => { takeYear = (int)v; FillRivals(); }));
+            takeRow.AddChild(Ui.L("Company", 13, Ui.Muted));
+            takeRow.AddChild(rivalHolder);
+            FillRivals();
+            takeRow.Visible = false;
+            var modeRow = Ui.H(10);
+            modeRow.AddChild(Ui.L("Game", 13, Ui.Muted));
+            box.AddChild(modeRow);
+            box.AddChild(startDesc);
+            box.AddChild(takeRow);
 
             var seedRow = Ui.H(10);
             seedRow.AddChild(Ui.L("World seed", 13, Ui.Muted));
@@ -154,10 +182,33 @@ namespace SiliconeTycoon.UI
             box.AddChild(startRow);
 
             var row = Ui.H(10);
-            row.AddChild(Ui.Primary("Found the company", () =>
+            var go = Ui.Primary("Found the company", () =>
             {
                 ulong seed = ulong.TryParse(seedEdit.Text.Trim(), out var v) ? v : 1;
-                StartGame(Simulation.NewGame(D, new NewGameOptions { CompanyName = nameEdit.Text, Seed = seed, EventRate = rates[rateIdx].rate, StartType = starts[startIdx].type }));
+                double rate = rates[rateIdx].rate;
+                if (mode == 0)
+                    StartGame(Simulation.NewGame(D, new NewGameOptions { CompanyName = nameEdit.Text, Seed = seed, EventRate = rate, StartType = starts[startIdx].type }));
+                else if (mode <= D.Scenarios.Count)
+                    StartGame(Scenarios.Start(D, D.Scenarios[mode - 1], nameEdit.Text, seed, rate));
+                else if (takeRival != null)
+                    StartGame(Simulation.NewGame(D, new NewGameOptions
+                    {
+                        CompanyName = nameEdit.Text, Seed = seed, EventRate = rate, StartYear = takeYear, StartingCash = 10_000_000,
+                        StartAdjustments = false, SeedWorld = takeYear > Calendar.StartYear, TakeOverRivalId = takeRival,
+                    }));
+            });
+            row.AddChild(go);
+            modeRow.AddChild(Ui.Options(modes.ToArray(), 0, i =>
+            {
+                mode = i;
+                bool scenario = i > 0 && i <= D.Scenarios.Count, takeover = i == modes.Count - 1;
+                startDesc.Text = i == 0 ? campaignText
+                    : scenario ? D.Scenarios[i - 1].Text + (D.Scenarios[i - 1].Goals.Count > 0
+                        ? $"\n\nGoals by the end of {D.Scenarios[i - 1].EndYear}: " + string.Join("; ", D.Scenarios[i - 1].Goals.Select(g => Scenarios.Describe(D, g))) + "." : "")
+                    : "Step into a company that's already in business in the year you choose: its chips, fabs sized to its output, customers and contracts become yours, with $10M (in 1970 dollars) in the bank. Rivals start with chips on sale.";
+                startRow.Visible = i == 0;
+                takeRow.Visible = takeover;
+                go.Text = i == 0 ? "Found the company" : takeover ? "Take over" : "Start the scenario";
             }));
             if (FileAccess.FileExists(SavePath)) row.AddChild(Ui.Btn("Continue saved game", () => LoadFromFile(SavePath)));
             if (FileAccess.FileExists(AutosavePath)) row.AddChild(Ui.Btn("Continue autosave", () => LoadFromFile(AutosavePath)));

@@ -62,7 +62,7 @@ namespace SiliconeTycoon.Sim
 
         // ------------------------------------------------------------------ foundries you can buy from
 
-        public static bool IsOpen(GameState s, FoundryDef f) => s.YearF >= f.From && s.Year <= f.To;
+        public static bool IsOpen(GameState s, FoundryDef f) => s.YearF >= f.From && s.Year <= f.To && (f.RivalId == null || !s.RemovedRivals.Contains(f.RivalId));
 
         public static IEnumerable<FoundryDef> OpenFoundries(GameData d, GameState s) => d.Foundries.Where(f => IsOpen(s, f));
 

@@ -147,7 +147,7 @@ namespace SiliconeTycoon.Sim
 
         public static void MonthEnd(GameData d, GameState s)
         {
-            foreach (var def in d.Rivals.Where(x => x.From <= s.Year && !s.Rivals.Any(r => r.Id == x.Id)).ToList())
+            foreach (var def in d.Rivals.Where(x => x.From <= s.Year && !s.RemovedRivals.Contains(x.Id) && !s.Rivals.Any(r => r.Id == x.Id)).ToList())
             {
                 Add(d, s, def);
                 if (s.Year > Calendar.YearOf(s.StartTick)) s.Log($"{def.Name} ({def.Country}) enters the industry.", 2);
@@ -214,6 +214,35 @@ namespace SiliconeTycoon.Sim
                     if (r.Project.WeeksLeft <= 0) Launch(d, s, r);
                 }
                 else StartProject(d, s, r, def);
+            }
+        }
+
+        /// <summary>
+        /// For starts after 1970: every rival begins with a chip on sale in each of its markets, designed on its newest
+        /// process half a year ago, so the world isn't empty while their first projects run.
+        /// </summary>
+        public static void SeedProducts(GameData d, GameState s)
+        {
+            foreach (var r in s.Rivals)
+            {
+                var def = Def(d, s, r.Id);
+                var node = BestNode(d, r);
+                if (def == null || node == null) continue;
+                foreach (var segId in def.Segments)
+                {
+                    var seg = d.Segment(segId);
+                    if (seg == null || !seg.Active(s.YearF) || r.Products.Any(p => p.SegmentId == segId)) continue;
+                    var c = DesignLab.PlanForSpec(d, s, node.Id, ChipSpec.ForSegment(seg, s.YearF), $"{r.Name.Substring(0, 1)}-{100 + r.ProductsMade + 1}", out _, ignoreNodeReady: true);
+                    if (c == null) continue;
+                    c.Id = s.NewId("rchip");
+                    c.Stats = DesignLab.Analyze(d, s, c, ignoreNodeReady: true);
+                    if (!c.Stats.Valid) continue;
+                    c.Stage = DesignStage.Released;
+                    int released = s.Tick - Calendar.WeeksPerYear / 2;
+                    c.ReleasedTick = released;
+                    r.ProductsMade++;
+                    r.Products.Add(new RivalProduct { Design = c, SegmentId = segId, ReleasedTick = released, CostReal = c.Stats.CostPerGoodDie / s.Inflation });
+                }
             }
         }
 

@@ -73,3 +73,7 @@ Memory segments whose `Wants` require `flash` (and `flash-if`) are flash markets
 ## partners.json
 
 Board makers that build graphics cards around your chips and buy the chips from you: `From` (year they start), `Reach` (how much of the card market their shelves and catalogues reach), `MinMargin` (gross margin they need before they sign), `PriceFactor` (their cards' price against the going rate) and `Rep`.
+
+## scenarios.json
+
+Era starts: `Year`, `StartType` (`Integrated`, `Fabless`, `Foundry`) or `TakeOver` (a rival id to take over), `Cash` (1970 dollars), `Engineers`, `Rep`, `Fabs` (`{NodeId, LocationId, Capacity, LearningMonths, AgeMonths}`, already running), `Chips` (`{SegmentId, NodeId?}`: released chips the design house plans, listed at the market price), `EndYear` and `Goals` (`{Kind, Value, SegmentId}`: `Revenue` or `FoundryRevenue` a year and `Cash` in 1970 dollars, `Share` of a segment's demand over a year, `Survive`), judged at the end of `EndYear`. `Text` is the briefing.

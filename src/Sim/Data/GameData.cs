@@ -168,6 +168,7 @@ namespace SiliconeTycoon.Sim
         public List<ClientDef> Clients = new List<ClientDef>();
         public List<PartnerDef> Partners = new List<PartnerDef>();
         public PartnerDef Partner(string id) => Partners.FirstOrDefault(x => x.Id == id);
+        public List<ScenarioDef> Scenarios = new List<ScenarioDef>();
 
         public FoundryDef Foundry(string id) => Foundries.FirstOrDefault(x => x.Id == id);
         public ClientDef Client(string id) => Clients.FirstOrDefault(x => x.Id == id);
@@ -182,7 +183,7 @@ namespace SiliconeTycoon.Sim
 
         public static GameData FromJson(string nodesJson, string locationsJson, string blocksJson = null, string packagesJson = null,
             string segmentsJson = null, string customersJson = null, string rivalsJson = null, string eventsJson = null,
-            string foundriesJson = null, string clientsJson = null, string partnersJson = null)
+            string foundriesJson = null, string clientsJson = null, string partnersJson = null, string scenariosJson = null)
         {
             var d = new GameData
             {
@@ -197,6 +198,7 @@ namespace SiliconeTycoon.Sim
                 Foundries = foundriesJson == null ? new List<FoundryDef>() : JsonSerializer.Deserialize<List<FoundryDef>>(foundriesJson, SimJson.Data),
                 Clients = clientsJson == null ? new List<ClientDef>() : JsonSerializer.Deserialize<List<ClientDef>>(clientsJson, SimJson.Data),
                 Partners = partnersJson == null ? new List<PartnerDef>() : JsonSerializer.Deserialize<List<PartnerDef>>(partnersJson, SimJson.Data),
+                Scenarios = scenariosJson == null ? new List<ScenarioDef>() : JsonSerializer.Deserialize<List<ScenarioDef>>(scenariosJson, SimJson.Data),
             };
             var problems = d.Validate();
             if (problems.Count > 0) throw new InvalidOperationException("Game data problems:\n" + string.Join("\n", problems));
@@ -209,7 +211,7 @@ namespace SiliconeTycoon.Sim
             string Read(string name) => System.IO.File.ReadAllText(System.IO.Path.Combine(folder, name));
             return FromJson(Read("nodes.json"), Read("locations.json"), Read("blocks.json"), Read("packages.json"),
                 Read("segments.json"), Read("customers.json"), Read("rivals.json"),
-                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"), Optional("partners.json"));
+                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"), Optional("partners.json"), Optional("scenarios.json"));
             string Optional(string name) => System.IO.File.Exists(System.IO.Path.Combine(folder, name)) ? Read(name) : null;
         }
 
@@ -291,6 +293,17 @@ namespace SiliconeTycoon.Sim
                 if (x.Pins <= 0 || x.MaxPowerW <= 0 || x.MaxDieMm2 <= 0 || x.MaxDies < 1 || x.AmpsPerPin <= 0 || x.TjMaxC <= DesignLab.BoxTempC || x.MaxBusMHz < 0)
                     p.Add($"{x.Id}: bad pins, power, die size, dies, amps per pin, junction limit or bus speed");
             foreach (var g in Partners.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate partner id {g.Key}");
+            foreach (var g in Scenarios.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate scenario id {g.Key}");
+            foreach (var x in Scenarios)
+            {
+                if (x.Year < Calendar.StartYear || x.EndYear < x.Year) p.Add($"{x.Id}: Year must be 1970 or later and EndYear not before it");
+                if (x.TakeOver != null && Rival(x.TakeOver) == null) p.Add($"{x.Id}: unknown rival {x.TakeOver}");
+                if (x.TakeOver != null && Rival(x.TakeOver)?.From > x.Year) p.Add($"{x.Id}: {x.TakeOver} isn't in business in {x.Year}");
+                foreach (var f in x.Fabs)
+                    if (Node(f.NodeId) == null || Location(f.LocationId) == null || Node(f.NodeId).Year > x.Year) p.Add($"{x.Id}: bad fab {f.NodeId} at {f.LocationId}");
+                foreach (var c in x.Chips) if (Segment(c.SegmentId) == null) p.Add($"{x.Id}: unknown segment {c.SegmentId}");
+                foreach (var g in x.Goals) if (g.Kind == GoalKind.Share && Segment(g.SegmentId) == null) p.Add($"{x.Id}: a share goal needs a segment");
+            }
             foreach (var x in Partners)
                 if (x.Reach <= 0 || x.Reach > 1 || x.MinMargin < 0 || x.MinMargin >= 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad reach, margin or price factor");
             foreach (var g in Events.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate event id {g.Key}");

@@ -20,6 +20,12 @@ namespace SiliconeTycoon.Sim
         public double EventRate = 1;
         /// <summary>What kind of company you found.</summary>
         public StartType StartType = StartType.Integrated;
+        /// <summary>Shape the company for its type (fabless: more engineers, less cash; foundry: a running fab). Scenarios set their own.</summary>
+        public bool StartAdjustments = true;
+        /// <summary>Rivals start with chips on sale for their markets (for starts after 1970, so the world isn't empty).</summary>
+        public bool SeedWorld;
+        /// <summary>Take over this rival instead of founding a company.</summary>
+        public string TakeOverRivalId;
     }
 
     /// <summary>
@@ -55,7 +61,14 @@ namespace SiliconeTycoon.Sim
             Events.Init(d, s);
             Foundry.Init(d, s);
             ApplyStart(d, s, o);
-            s.Log($"{s.CompanyName} opens its doors with {Format.Big(s.Cash)} in the bank.", 1);
+            if (o.SeedWorld) Rivals.SeedProducts(d, s);
+            if (o.TakeOverRivalId != null)
+            {
+                string err = Scenarios.TakeOver(d, s, o.TakeOverRivalId);
+                if (err != null) s.Log(err, 3);
+                s.Log($"{s.CompanyName} is yours, with {Format.Big(s.Cash)} in the bank.", 1);
+            }
+            else s.Log($"{s.CompanyName} opens its doors with {Format.Big(s.Cash)} in the bank.", 1);
             return s;
         }
 
@@ -76,6 +89,7 @@ namespace SiliconeTycoon.Sim
         static void ApplyStart(GameData d, GameState s, NewGameOptions o)
         {
             s.StartType = o.StartType;
+            if (!o.StartAdjustments) return;
             switch (o.StartType)
             {
                 case StartType.Fabless:
@@ -115,6 +129,7 @@ namespace SiliconeTycoon.Sim
             DesignOps.MonthEnd(s);
             Finance.MonthEnd(s);
             s.Ledger.Close(s.MonthIndex);
+            Scenarios.MonthEnd(d, s);
 
             if (s.Cash < 0)
             {

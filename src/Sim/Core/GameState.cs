@@ -29,6 +29,8 @@ namespace SiliconeTycoon.Sim
         public const string Decision = "decision";
         /// <summary>Foundry work: a client wants wafers or a custom chip.</summary>
         public const string FoundryWork = "foundry";
+        /// <summary>A scenario's briefing or result.</summary>
+        public const string Scenario = "scenario";
     }
 
     /// <summary>Everything that changes during a game. Saved and loaded whole as JSON.</summary>
@@ -37,6 +39,11 @@ namespace SiliconeTycoon.Sim
         public int SaveVersion = SaveGame.Version;
         public string CompanyName = "Your Company";
         public string ScenarioId = "campaign";
+        /// <summary>The scenario being played (null for the campaign or a free takeover), and "won" or "lost" once judged.</summary>
+        public ScenarioDef Scenario;
+        public string ScenarioResult;
+        /// <summary>Rivals that are gone for good (taken over).</summary>
+        public List<string> RemovedRivals = new List<string>();
         public int Tick;
         public int StartTick;
         public ulong Seed;
