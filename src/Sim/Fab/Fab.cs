@@ -146,6 +146,8 @@ namespace SiliconeTycoon.Sim
         public double MinTake;
         /// <summary>Sold to a foundry (shown as gone, like a closed fab).</summary>
         public bool Sold;
+        /// <summary>The subsidiary this fab went to in a spin-off, if it did.</summary>
+        public string SpunOffTo;
 
         [JsonIgnore] public bool Producing => Stage == FabStage.Ramping || Stage == FabStage.Running;
         [JsonIgnore] public bool Expanding => ExpandCapacity > 0;
@@ -441,7 +443,7 @@ namespace SiliconeTycoon.Sim
             var old = d.Node(f.NodeId);
             var n = d.Node(nodeId);
             double writeOff = f.BookValue * RetoolWriteOff;
-            if (writeOff > 0) s.Ledger.Accrue(Accounts.Retooling, -writeOff);
+            if (writeOff > 0) s.Ledger.Accrue(Accounts.Retooling, -writeOff, Divisions.Home(d, s, f));
             f.BookValue -= writeOff;
             f.MonthlyDepreciation = 0;
             f.Lots.RemoveAll(l => !l.Done);
@@ -548,7 +550,7 @@ namespace SiliconeTycoon.Sim
                            + f.ExpandPaid;                                                                  // and an unfinished expansion is lost too
             double salvage = value * SalvageShare;
             s.Ledger.Cash += salvage;
-            if (value - salvage > 0) s.Ledger.Accrue(Accounts.FabClosure, -(value - salvage));
+            if (value - salvage > 0) s.Ledger.Accrue(Accounts.FabClosure, -(value - salvage), Divisions.Home(d, s, f));
             f.Stage = FabStage.Closed;
             f.ExpandCapacity = 0;
             f.ExpandPaid = 0;
@@ -666,7 +668,8 @@ namespace SiliconeTycoon.Sim
                 });
                 f.StartsThisMonth += wafers;
                 f.CumulativeWafers += wafers;
-                s.Ledger.Book(f.External ? Accounts.FoundryWafers : Accounts.Materials, -wafers * WaferCost(d, s, f));
+                s.Ledger.Book(f.External ? Accounts.FoundryWafers : Accounts.Materials, -wafers * WaferCost(d, s, f),
+                              contract != null ? Divisions.FoundryWork : id != null ? Divisions.OfDesign(d, s, id) : Divisions.Home(d, s, f));
             }
         }
 
@@ -741,12 +744,12 @@ namespace SiliconeTycoon.Sim
                     f.ExpandPaid += payment;
                 }
             }
-            s.Ledger.Book(Accounts.FabRunning, -RunningCost(d, s, f));
-            s.Ledger.Book(Accounts.FabEngineering, -f.EngineeringBudget);
+            Divisions.BookFab(d, s, f, Accounts.FabRunning, -RunningCost(d, s, f));
+            Divisions.BookFab(d, s, f, Accounts.FabEngineering, -f.EngineeringBudget);
             if (f.BookValue > 0)
             {
                 double dep = Math.Min(f.BookValue, f.MonthlyDepreciation);
-                s.Ledger.Accrue(Accounts.Depreciation, -dep);
+                Divisions.BookFab(d, s, f, Accounts.Depreciation, -dep, accrue: true);
                 f.BookValue -= dep;
             }
 
@@ -766,7 +769,7 @@ namespace SiliconeTycoon.Sim
             int available = AvailableCapacity(d, f);
             double minimum = Math.Floor(f.Capacity * f.MinTake * Math.Clamp(f.SupplyFactor, 0, 1));
             if (f.StartsThisMonth < minimum)
-                s.Ledger.Book(Accounts.UnusedWafers, -(minimum - f.StartsThisMonth) * f.WaferPrice);
+                Divisions.BookFab(d, s, f, Accounts.UnusedWafers, -(minimum - f.StartsThisMonth) * f.WaferPrice);
             f.LastUtilisation = available > 0 ? Math.Min(1.0, f.StartsThisMonth / (double)available) : 0;
             f.LastMonthStarts = f.StartsThisMonth;
             f.History.Add(new FabMonth { Month = s.MonthIndex, Starts = f.StartsThisMonth, Utilisation = f.Capacity > 0 ? f.StartsThisMonth / (double)f.Capacity : 0, D0 = D0(d, f), Good = f.GoodThisMonth });

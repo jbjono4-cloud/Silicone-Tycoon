@@ -150,7 +150,7 @@ namespace SiliconeTycoon.UI
                 list.AddChild(Ui.Card(Ui.Wrap("You have no fabs. Build one on the right: without a fab there is nothing to make your chips on.", 14, Ui.Muted)));
             foreach (var f in fabs) list.AddChild(FabCard(f));
             int closed = S.Fabs.Count(f => f.Stage == FabStage.Closed);
-            if (closed > 0) list.AddChild(Ui.L($"{closed} closed fab{(closed == 1 ? "" : "s")} not shown.", 12, Ui.Muted));
+            if (closed > 0) list.AddChild(Ui.L($"{closed} closed, sold or spun-off fab{(closed == 1 ? "" : "s")} not shown.", 12, Ui.Muted));
         }
 
         Control FabCard(Fab f)

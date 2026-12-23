@@ -213,7 +213,7 @@ namespace SiliconeTycoon.Sim
                 case EventKind.RivalPriceWar:
                 {
                     var rivals = (targetId != null ? s.Rivals.Where(r => r.Id == targetId) : s.Rivals)
-                        .Where(r => e.Segments.Count == 0 || (d.Rival(r.Id)?.Segments.Any(e.Segments.Contains) ?? false)).ToList();
+                        .Where(r => e.Segments.Count == 0 || (Rivals.Def(d, s, r.Id)?.Segments.Any(e.Segments.Contains) ?? false)).ToList();
                     if (rivals.Count == 0) return false;
                     foreach (var r in rivals)
                     {
@@ -279,7 +279,7 @@ namespace SiliconeTycoon.Sim
                     int lost = ScrapLots(s, f, 1.0);
                     double repair = equipment * Share(s, e);
                     Outage(f, 0, weeks, "fire damage");
-                    s.Ledger.Book(Accounts.FabDamage, -repair);
+                    s.Ledger.Book(Accounts.FabDamage, -repair, Divisions.Home(d, s, f));
                     words["cost"] = Format.Big(repair);
                     s.Log(say($"Fire at {f.Name}: every lot in the line ({lost}) is lost and the fab is down for about {weeks} weeks. Repairs cost {Format.Big(repair)}."), 3, NewsKinds.Event);
                     return true;
@@ -425,13 +425,13 @@ namespace SiliconeTycoon.Sim
                 case EventKind.Quake:
                     if (option == 1)
                     {
-                        s.Ledger.Book(Accounts.FabDamage, -x.Cost * 2);
+                        s.Ledger.Book(Accounts.FabDamage, -x.Cost * 2, f == null ? null : Divisions.Home(d, s, f));
                         if (f != null) f.OutageWeeks = Math.Max(1, (f.OutageWeeks + 1) / 2);
                         s.Log($"{late}rush repairs at {f?.Name} for {Format.Big(x.Cost * 2)}.", 0);
                     }
                     else
                     {
-                        s.Ledger.Book(Accounts.FabDamage, -x.Cost);
+                        s.Ledger.Book(Accounts.FabDamage, -x.Cost, f == null ? null : Divisions.Home(d, s, f));
                         s.Log($"{late}standard repairs at {f?.Name} for {Format.Big(x.Cost)}.", 0);
                     }
                     break;
@@ -447,7 +447,7 @@ namespace SiliconeTycoon.Sim
                 case EventKind.Strike:
                     if (option == 0)
                     {
-                        s.Ledger.Book(Accounts.FabRunning, -x.Cost);
+                        s.Ledger.Book(Accounts.FabRunning, -x.Cost, f == null ? null : Divisions.Home(d, s, f));
                         if (f != null) f.OutageWeeks = Math.Min(f.OutageWeeks, 1);
                         s.Log($"The strike at {f?.Name} is settled for {Format.Big(x.Cost)}.", 1);
                     }
@@ -462,7 +462,7 @@ namespace SiliconeTycoon.Sim
                     var c = s.Design(x.TargetId);
                     if (option == 0)
                     {
-                        s.Ledger.Book(Accounts.Recalls, -x.Cost);
+                        s.Ledger.Book(Accounts.Recalls, -x.Cost, Divisions.Of(d, c));
                         Market.AdjustRep(s, -0.01);
                         s.Log($"You recall and replace {Format.Units(x.Value)} {c?.Name} chips for {Format.Big(x.Cost)}.", 0);
                     }
@@ -484,7 +484,7 @@ namespace SiliconeTycoon.Sim
                     if (t == null) break;
                     if (option == 0)
                     {
-                        s.Ledger.Book(Accounts.DesignStaff, -x.Cost);
+                        s.Ledger.Book(Accounts.DesignStaff, -x.Cost, Divisions.OfTeam(d, s, t));
                         s.Log($"Retention bonuses of {Format.Big(x.Cost)} keep {t.Name.ToLower()} together.", 0);
                     }
                     else

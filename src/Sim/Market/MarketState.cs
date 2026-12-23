@@ -132,6 +132,9 @@ namespace SiliconeTycoon.Sim
         public double LastUtilisation;
         public double RevenueThisMonth;
         public double LastMonthRevenue;
+        /// <summary>Making the chips it sold (wafers and packages) this month and last.</summary>
+        public double CostThisMonth;
+        public double LastMonthCost;
         public double TotalRevenue;
         public bool PriceWar;
         public int ProductsMade;

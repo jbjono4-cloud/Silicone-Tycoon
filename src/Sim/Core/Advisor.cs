@@ -28,7 +28,7 @@ namespace SiliconeTycoon.Sim
             var recent = s.Ledger.Months.Skip(Math.Max(0, s.Ledger.Months.Count - months)).ToList();
             if (recent.Count == 0) return 0;
             return recent.Average(m => m.Profit - m.Capex
-                                       - m.Lines.Where(l => l.Key == Accounts.Depreciation || l.Key == Accounts.FabClosure || l.Key == Accounts.Retooling).Sum(l => l.Value));
+                                       - m.Lines.Where(l => l.Key == Accounts.Depreciation || l.Key == Accounts.FabClosure || l.Key == Accounts.Retooling || l.Key == Accounts.SpinOff).Sum(l => l.Value));
         }
 
         static bool HasFab(GameState s, string nodeId) => s.Fabs.Any(f => f.NodeId == nodeId && f.Stage != FabStage.Closed);
@@ -47,6 +47,15 @@ namespace SiliconeTycoon.Sim
                 double months = (s.Cash + Finance.Headroom(s)) / -flow;
                 if (months < 12) Add(months < 6 ? 3 : 2, "Company",
                     $"Cash is falling by about {Format.Big(-flow)} a month: about {months:0} months left, counting what the bank would still lend.");
+            }
+
+            // ---- subsidiaries
+            foreach (var sub in s.Subsidiaries.Where(x => !x.Failed))
+            {
+                if (sub.DistressMonths > 0)
+                    Add(3, "Company", $"{sub.Name} is over its credit line ({sub.DistressMonths} of {Subsidiaries.DistressLimit} months before it goes under). Your {sub.Stake:P0} stake is at risk.");
+                else if (sub.History.Count >= 3 && sub.History.Skip(sub.History.Count - 3).All(m => m.Profit < 0))
+                    Add(2, "Company", $"{sub.Name} has lost money three months running.");
             }
 
             // ---- chips and fabs

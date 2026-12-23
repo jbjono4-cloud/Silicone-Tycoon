@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Godot;
@@ -9,8 +10,14 @@ namespace SiliconeTycoon.UI
     /// <summary>The company at a glance: last month's books, the bank, history charts, auto-pause settings and news.</summary>
     public partial class CompanyTab : GameTab
     {
-        VBoxContainer alerts, books, bank, standing, decisions, world, model;
-        PanelContainer decisionCard;
+        VBoxContainer alerts, books, bank, standing, decisions, world, model, divisions, spin;
+        PanelContainer decisionCard, divisionCard, spinCard;
+        // the spin-off planner's choices, kept between refreshes
+        HashSet<string> spinFabs;
+        int spinKeep = 3;
+        string spinName;
+        static readonly double[] Keeps = { 0, 0.2, 0.35, 0.51, 0.65, 0.8, 0.9 };
+        static readonly double[] Payouts = { 0, 0.25, 0.4, 0.6, 0.8 };
         LineChart moneyChart, cashChart;
         RichTextLabel news;
 
@@ -49,6 +56,18 @@ namespace SiliconeTycoon.UI
             bank = Ui.V(6);
             kb.AddChild(bank);
             left.AddChild(bankCard);
+
+            var (divCard, dvb) = Ui.CardV("Divisions (last 12 months)");
+            divisionCard = divCard;
+            divisions = Ui.V(4);
+            dvb.AddChild(divisions);
+            left.AddChild(divCard);
+
+            var (sCard, sb) = Ui.CardV("Spin-offs");
+            spinCard = sCard;
+            spin = Ui.V(6);
+            sb.AddChild(spin);
+            left.AddChild(sCard);
 
             var (modelCard, mb) = Ui.CardV("Business model");
             model = Ui.V(4);
@@ -112,6 +131,8 @@ namespace SiliconeTycoon.UI
             model.AddChild(Ui.L(Foundry.SellsOwnChips(S) ? "Foundry clients see you as a competitor." : "Foundry clients trust you with their designs.", 12, Ui.Muted));
             model.AddChild(Ui.Btn("Foundry tab", () => main.ShowTab("Foundry")));
             model.AddChild(IntegrateButton(main, S));
+            RefreshDivisions();
+            RefreshSpinOffs();
             RefreshCharts();
             RefreshNews();
         }
@@ -130,6 +151,174 @@ namespace SiliconeTycoon.UI
                 if (err != null) main.Toast(err);
                 main.RefreshAll();
             }, "You can't switch back"));
+            return box;
+        }
+
+        // ---------------------------------------------------------------- divisions and spin-offs
+
+        void RefreshDivisions()
+        {
+            Ui.Clear(divisions);
+            var active = Divisions.Active(S);
+            divisionCard.Visible = active.Count > 0;
+            foreach (var div in active)
+            {
+                var r = Divisions.Results(S, div, 12);
+                divisions.AddChild(Ui.Title(Divisions.Name(div), 14));
+                divisions.AddChild(Ui.Row("  Revenue", Format.Money(r.Revenue), null, 13));
+                divisions.AddChild(Ui.Row("  Profit", Format.Money(r.Profit), r.Profit < 0 ? Ui.Bad : Ui.Ok, 13));
+                divisions.AddChild(Ui.Row("  Last month", Format.Money(r.LastMonthProfit), r.LastMonthProfit < 0 ? Ui.Bad : Ui.Ok, 13));
+            }
+            divisions.AddChild(Ui.Wrap("Each chip's sales and making costs go to its division (memory if it holds DRAM); fab costs split by what each fab makes, idle capacity going to the fab's main division. " +
+                                       "Corporate carries head office, interest, process research and dividends from subsidiaries.", 12, Ui.Muted));
+        }
+
+        /// <summary>Rebuilds after the control that asked has finished handling its own signal.</summary>
+        static void Later(Action a) => Callable.From(a).CallDeferred();
+
+        void RefreshSpinOffs()
+        {
+            Ui.Clear(spin);
+            bool any = false;
+            foreach (var sub in S.Subsidiaries)
+            {
+                spin.AddChild(SubsidiaryPanel(sub));
+                spin.AddChild(Ui.Rule());
+                any = true;
+            }
+            bool memoryChips = S.Designs.Any(c => c.Stage == DesignStage.Released && c.CustomFor == null && Divisions.Of(D, c) == Divisions.Memory);
+            if (Subsidiaries.For(S, Divisions.Memory) == null && memoryChips && S.StartType != StartType.Fabless)
+            {
+                SpinOffPlanner();
+                any = true;
+            }
+            spinCard.Visible = any;
+        }
+
+        void SpinOffPlanner()
+        {
+            spin.AddChild(Ui.Title("Spin off the memory division", 15));
+            spin.AddChild(Ui.Wrap("Memory becomes a company of its own: your memory chips, the memory chips in design and their teams, memory contracts and stock, " +
+                                  "and the fabs you choose go to it. Investors buy the shares you don't keep. It then runs itself like a rival, paying its own costs and " +
+                                  "dividends on your stake, and you promise not to sell memory for five years.", 12, Ui.Muted));
+
+            var candidates = S.Fabs.Where(f => !f.External && f.Stage != FabStage.Closed).ToList();
+            spinFabs ??= new HashSet<string>(Subsidiaries.MemoryFabs(D, S).Select(f => f.Id));
+            spinFabs.RemoveWhere(x => !candidates.Any(c => c.Id == x));
+            spin.AddChild(Ui.L("Fabs that go with it", 13, Ui.Muted));
+            foreach (var f in candidates)
+            {
+                string id = f.Id;
+                string home = Divisions.Name(Divisions.Home(D, S, f)).ToLower();
+                var check = new CheckBox { Text = $"{f.Name} ({D.Node(f.NodeId).Name}, {f.Capacity:N0} wafers a month, mostly {home})", ButtonPressed = spinFabs.Contains(id) };
+                check.Toggled += on => { if (on) spinFabs.Add(id); else spinFabs.Remove(id); Later(RefreshSpinOffs); };
+                spin.AddChild(check);
+            }
+
+            var row = Ui.H(8);
+            row.AddChild(Ui.L("You keep", 13, Ui.Muted));
+            row.AddChild(Ui.Options(Keeps.Select(k => k.ToString("P0")).ToArray(), spinKeep, i => { spinKeep = i; Later(RefreshSpinOffs); }));
+            row.AddChild(Ui.L("Name", 13, Ui.Muted));
+            spinName ??= (S.CompanyName.Split(' ')[0] + " Memory");
+            var name = new LineEdit { Text = spinName, CustomMinimumSize = new Vector2(200, 0) };
+            name.TextChanged += txt => spinName = txt;
+            row.AddChild(name);
+            spin.AddChild(row);
+
+            double keep = Keeps[Math.Clamp(spinKeep, 0, Keeps.Length - 1)];
+            var q = Subsidiaries.QuoteSpinOff(D, S, spinFabs, keep);
+            if (q.Problem != null)
+            {
+                spin.AddChild(Ui.Wrap(q.Problem, 13, Ui.Warn));
+                return;
+            }
+            spin.AddChild(Ui.Row("Memory revenue, a year", Format.Money(q.AnnualRevenue), null, 13));
+            spin.AddChild(Ui.Row("Memory profit, a year", Format.Money(q.AnnualProfit), q.AnnualProfit < 0 ? Ui.Bad : Ui.Ok, 13));
+            spin.AddChild(Ui.Row("Fabs' book value", Format.Money(q.BookValue), null, 13));
+            spin.AddChild(Ui.Row("Stock it takes (at cost)", Format.Money(q.Inventory), null, 13));
+            spin.AddChild(Ui.Row("Investors value it at", Format.Money(q.Value), Ui.Accent, 14));
+            spin.AddChild(Ui.Wrap(q.AnnualProfit * Subsidiaries.EarningsMultiple > q.AssetValue
+                ? $"That's {Subsidiaries.EarningsMultiple:0} years of its profit."
+                : "Its profit doesn't justify more than its equipment (book value plus a quarter of what it cost new).", 12, Ui.Muted));
+            spin.AddChild(Ui.Row($"Your {keep:P0} is worth", Format.Money(q.Value * keep), null, 13));
+            spin.AddChild(Ui.Row("Cash to you, after fees", Format.Money(q.Proceeds), Ui.Ok, 14));
+            spin.AddChild(Ui.Row("Gain on your books", Format.Money(q.Gain), q.Gain < 0 ? Ui.Bad : Ui.Ok, 13));
+            spin.AddChild(Ui.Row("It can make", $"{Ui.Units(q.Capacity)} chips a month", null, 13));
+            spin.AddChild(Ui.Row("Engineers", $"{q.Engineers}", null, 13));
+            spin.AddChild(Ui.Wrap($"Chips: {string.Join(", ", q.Chips.Select(c => c.Name))}" + (q.InProgress.Count > 0 ? $"; in design: {string.Join(", ", q.InProgress.Select(c => c.Name))}" : "") +
+                                  $". Contracts: {q.Contracts.Count}.", 12, Ui.Muted));
+            foreach (var w in q.Warnings) spin.AddChild(Ui.Wrap(w, 12, Ui.Warn));
+            spin.AddChild(Ui.Primary("Spin it off", () =>
+            {
+                string err = Subsidiaries.SpinOff(D, S, spinFabs, keep, spinName);
+                if (err == null) spinFabs = null;
+                Act(err);
+            }));
+        }
+
+        Control SubsidiaryPanel(Subsidiary sub)
+        {
+            var box = Ui.V(4);
+            box.AddChild(Ui.Title(sub.Name + (sub.Failed ? " (bankrupt)" : ""), 15));
+            if (sub.Failed)
+            {
+                box.AddChild(Ui.Wrap($"Spun off in {Calendar.DateLabel(sub.SpunOffTick)}; it went under.", 12, Ui.Muted));
+                return box;
+            }
+            var r = Rivals.Get(S, sub.Id);
+            double value = Subsidiaries.Value(S, sub);
+            var h = sub.History.Skip(Math.Max(0, sub.History.Count - 12)).ToList();
+            box.AddChild(Ui.Row("Your stake", $"{sub.Stake:P0}, worth {Format.Money(value * sub.Stake)}", Ui.Accent, 14));
+            box.AddChild(Ui.Row("Company value", Format.Money(value), null, 13));
+            box.AddChild(Ui.Row(sub.Cash >= 0 ? "Its cash" : "Its debt", Format.Money(Math.Abs(sub.Cash)), sub.Cash >= 0 ? (Color?)null : Ui.Warn, 13));
+            box.AddChild(Ui.Row($"Revenue, last {h.Count} months", Format.Money(h.Sum(m => m.Revenue)), null, 13));
+            double profit = h.Sum(m => m.Profit);
+            box.AddChild(Ui.Row($"Profit, last {h.Count} months", Format.Money(profit), profit < 0 ? Ui.Bad : Ui.Ok, 13));
+            if (r != null)
+                box.AddChild(Ui.Row("Makes", $"{Ui.Units(r.Capacity)} chips a month ({r.LastUtilisation:P0} used) on {Rivals.BestNode(D, r)?.Name ?? "—"}", null, 13));
+            box.AddChild(Ui.Row("Dividends paid to you", Format.Money(sub.DividendsToYou), Ui.Ok, 13));
+            if (S.MonthIndex <= sub.NonCompeteUntilMonth)
+                box.AddChild(Ui.L($"You may not sell memory until {Calendar.DateLabel(sub.NonCompeteUntilMonth * Calendar.WeeksPerMonth)}.", 12, Ui.Muted));
+            if (sub.DistressMonths > 0)
+                box.AddChild(Ui.Wrap($"Over its credit line: {sub.DistressMonths} of {Subsidiaries.DistressLimit} months before its lenders close it.", 13, Ui.Bad));
+
+            if (h.Count >= 2)
+            {
+                var chart = new LineChart { ValueFormat = v => Format.Big(v) };
+                chart.CustomMinimumSize = new Vector2(300, 160);
+                var hist = sub.History.Skip(Math.Max(0, sub.History.Count - 60)).ToList();
+                chart.SetData(hist.Select(m => Calendar.DateLabel(m.Month * Calendar.WeeksPerMonth)).ToList(),
+                    ("Value", Ui.Accent, hist.Select(m => m.Value).ToList()),
+                    ("Profit", Ui.Ok, hist.Select(m => m.Profit).ToList()),
+                    ("Cash", Ui.Rival2, hist.Select(m => m.Cash).ToList()));
+                box.AddChild(chart);
+            }
+
+            var row = Ui.H(8);
+            string id = sub.Id;
+            double tenth = Math.Min(0.1, sub.Stake);
+            var sell = Ui.Btn($"Sell {tenth:P0} ({Format.Big(Subsidiaries.SellPrice(S, sub, tenth))})", () => Act(Subsidiaries.SellStake(S, id, tenth)));
+            sell.Disabled = sub.Stake <= 0;
+            row.AddChild(sell);
+            var sellAll = Ui.Btn($"Sell all ({Format.Big(Subsidiaries.SellPrice(S, sub, sub.Stake))})", () => Act(Subsidiaries.SellStake(S, id, sub.Stake)));
+            sellAll.Disabled = sub.Stake <= 0;
+            row.AddChild(sellAll);
+            double buy = Math.Min(0.1, 1 - sub.Stake);
+            var buyBtn = Ui.Btn($"Buy {buy:P0} ({Format.Big(Subsidiaries.BuyPrice(S, sub, buy))})", () => Act(Subsidiaries.BuyStake(S, id, buy)), "Other shareholders want a premium");
+            buyBtn.Disabled = buy <= 1e-9 || Subsidiaries.BuyPrice(S, sub, buy) > S.Cash;
+            row.AddChild(buyBtn);
+            box.AddChild(row);
+
+            var pay = Ui.H(8);
+            pay.AddChild(Ui.L("Pays out", 13, Ui.Muted));
+            int idx = Array.FindIndex(Payouts, p => Math.Abs(p - sub.PayoutRatio) < 1e-6);
+            if (sub.Stake > 0.5)
+            {
+                pay.AddChild(Ui.Options(Payouts.Select(p => p.ToString("P0") + " of profit").ToArray(), idx < 0 ? 2 : idx, i => Later(() => Act(Subsidiaries.SetPayout(S, id, Payouts[i])))));
+                pay.AddChild(Ui.L("(you control the board)", 12, Ui.Muted));
+            }
+            else pay.AddChild(Ui.L($"{sub.PayoutRatio:P0} of profit (the board decides: you need over half the shares)", 13));
+            box.AddChild(pay);
             return box;
         }
 

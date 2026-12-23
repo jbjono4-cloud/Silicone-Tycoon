@@ -79,7 +79,7 @@ namespace SiliconeTycoon.Sim
             }
         }
 
-        static void ScheduleNextNode(GameData d, GameState s, RivalState r, RivalDef def)
+        internal static void ScheduleNextNode(GameData d, GameState s, RivalState r, RivalDef def)
         {
             var best = ResearchedNode(d, r);
             var next = best == null ? null : d.Nodes.FirstOrDefault(n => n.Requires == best.Id);
@@ -93,12 +93,15 @@ namespace SiliconeTycoon.Sim
             r.NextNodeDue = Math.Max(s.YearF, next.Year + def.NodeLagYears) + slip;
         }
 
-        static bool Serves(GameData d, RivalState r, SegmentDef seg) => d.Rival(r.Id)?.Segments.Contains(seg.Id) == true;
+        static bool Serves(GameData d, GameState s, RivalState r, SegmentDef seg) => Def(d, s, r.Id)?.Segments.Contains(seg.Id) == true;
+
+        /// <summary>A rival's profile: from rivals.json, or a spun-off subsidiary's own.</summary>
+        public static RivalDef Def(GameData d, GameState s, string id) => d.Rival(id) ?? s.Subsidiaries.FirstOrDefault(x => x.Id == id)?.Def;
 
         /// <summary>The chip a rival puts into distribution for a segment: best performance per dollar that distributors will stock.</summary>
         public static RivalProduct OpenMarketOffer(GameData d, GameState s, RivalState r, SegmentDef seg)
         {
-            if (!Serves(d, r, seg)) return null;
+            if (!Serves(d, s, r, seg)) return null;
             return r.Products
                 .Where(p => Market.Qualifies(d, seg, p.Design, BinOf(p), s.YearF))
                 .OrderByDescending(p => Market.Perf(p.Design, BinOf(p), seg.Metric) / Price(s, r, p, seg))
@@ -113,7 +116,7 @@ namespace SiliconeTycoon.Sim
                 var seg = d.Segment(rfq.SegmentId);
                 foreach (var r in s.Rivals)
                 {
-                    if (!Serves(d, r, seg) || rfq.Bids.Any(b => b.BidderId == r.Id)) continue;
+                    if (!Serves(d, s, r, seg) || rfq.Bids.Any(b => b.BidderId == r.Id)) continue;
                     var spec = ChipSpec.ForRfq(d, rfq);
                     var p = r.Products
                         .Where(x => Specs.Check(d, spec, x.Design, BinOf(x)).Count == 0
@@ -144,10 +147,11 @@ namespace SiliconeTycoon.Sim
             foreach (var def in d.Rivals.Where(x => !s.Rivals.Any(r => r.Id == x.Id)).ToList()) Add(d, s, def);
             foreach (var r in s.Rivals)
             {
-                var def = d.Rival(r.Id);
+                var def = Def(d, s, r.Id);
                 if (def == null) continue;
 
                 r.LastMonthRevenue = r.RevenueThisMonth;
+                r.LastMonthCost = r.CostThisMonth;
                 r.TotalRevenue += r.RevenueThisMonth;
                 r.LastUtilisation = r.Capacity > 0 ? r.UsedThisMonth / r.Capacity : 0;
 

@@ -6,7 +6,7 @@ namespace SiliconeTycoon.Sim
     /// <summary>Saves are the whole <see cref="GameState"/> as JSON, versioned so old saves can be migrated.</summary>
     public static class SaveGame
     {
-        public const int Version = 4;
+        public const int Version = 5;
 
         public static string Serialize(GameState s) => JsonSerializer.Serialize(s, SimJson.Save);
 

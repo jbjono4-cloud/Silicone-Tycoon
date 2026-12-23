@@ -183,7 +183,7 @@ namespace SiliconeTycoon.Sim
         {
             if (!f.External || f.Stage == FabStage.Closed) return "That isn't an open supply agreement.";
             double cost = CancelCost(s, f);
-            if (cost > 0) s.Ledger.Book(Accounts.SupplyPenalty, -cost);
+            if (cost > 0) s.Ledger.Book(Accounts.SupplyPenalty, -cost, Divisions.Home(d, s, f));
             EndSupply(s, f);
             s.Log($"You end the agreement with {d.Foundry(f.FoundryId)?.Name} early and pay {Format.Big(cost)} to get out of it.", 2);
             return null;
@@ -414,7 +414,7 @@ namespace SiliconeTycoon.Sim
                     double missing = k.Wafers - started;
                     if (missing > k.Wafers * 0.1)
                     {
-                        s.Ledger.Book(Accounts.Penalties, -missing * k.Price * ShortfallPenalty);
+                        s.Ledger.Book(Accounts.Penalties, -missing * k.Price * ShortfallPenalty, Divisions.FoundryWork);
                         if (cs != null) cs.Satisfaction = Math.Max(0, cs.Satisfaction - 0.05);
                     }
                     k.ShortMonths = started < k.Wafers * 0.5 ? k.ShortMonths + 1 : 0;
@@ -469,7 +469,7 @@ namespace SiliconeTycoon.Sim
             else s.Log($"{f.Name}'s own products give up wafer starts to make room for a foundry client.", 2);
         }
 
-        static void EndContract(GameState s, WaferContract k, WaferContractStatus status)
+        internal static void EndContract(GameState s, WaferContract k, WaferContractStatus status)
         {
             k.Status = status;
             foreach (var f in s.Fabs) f.Allocations.RemoveAll(a => a.ContractId == k.Id);
@@ -483,7 +483,7 @@ namespace SiliconeTycoon.Sim
             double expected = YieldModel.Yield(k.MaxD0, k.DieMm2);
             double factor = expected > 0 ? Math.Clamp(yield / expected, YieldFloor, 1) : 1;
             double revenue = lot.Wafers * k.Price * factor;
-            s.Ledger.Book(Accounts.FoundryRevenue, revenue);
+            s.Ledger.Book(Accounts.FoundryRevenue, revenue, Divisions.FoundryWork);
             k.QualityPaid = (k.QualityPaid * k.Delivered + factor * lot.Wafers) / Math.Max(1, k.Delivered + lot.Wafers);
             k.Delivered += lot.Wafers;
             k.Revenue += revenue;
@@ -622,7 +622,7 @@ namespace SiliconeTycoon.Sim
             deal.DeadlineMonth = Math.Max(deal.DeadlineMonth, s.MonthIndex + AsicDesignMonths - 2);
             double upfront = deal.Nre * NreUpfront;
             deal.NrePaid = upfront;
-            s.Ledger.Book(Accounts.Nre, upfront);
+            s.Ledger.Book(Accounts.Nre, upfront, Divisions.FoundryWork);
             s.Log($"You sign {d.Client(deal.ClientId)?.Name}'s custom chip: {Format.Big(upfront)} now, the rest when the chip is released to spec by {Calendar.DateLabel(deal.DeadlineMonth * Calendar.WeeksPerMonth)}. Start it on the Design tab.", 1);
             return null;
         }
@@ -656,7 +656,7 @@ namespace SiliconeTycoon.Sim
         static void Deliver(GameData d, GameState s, AsicDeal deal, ChipDesign chip, string bin, int month)
         {
             double rest = deal.Nre - deal.NrePaid;
-            if (rest > 0) s.Ledger.Book(Accounts.Nre, rest);
+            if (rest > 0) s.Ledger.Book(Accounts.Nre, rest, Divisions.FoundryWork);
             deal.NrePaid = deal.Nre;
             var k = new Contract
             {
@@ -719,7 +719,7 @@ namespace SiliconeTycoon.Sim
             if (leaseWafers > 0 && months != 12 && months != 24 && months != 36) return "Agreements run 12, 24 or 36 months.";
 
             s.Ledger.Cash += q.Price;
-            s.Ledger.Accrue(Accounts.FabSale, q.Price - f.BookValue);
+            s.Ledger.Accrue(Accounts.FabSale, q.Price - f.BookValue, Divisions.Home(d, s, f));
             var st = State(s, q.Buyer.Id);
             st.BoughtCapacity += f.Capacity;
             st.BoughtLearning[f.NodeId] = Math.Max(st.BoughtLearning.TryGetValue(f.NodeId, out var l) ? l : 0, f.Learning);

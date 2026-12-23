@@ -4,9 +4,9 @@ A semiconductor industry tycoon, from a small chip company in 1970 to today: des
 
 Design doc: <https://claude.ai/artifact/LQmY5vYonfsrpmkjyUby5T> (decisions and slice plan in [docs/DESIGN.md](docs/DESIGN.md)).
 
-## Status: milestone 4 — playable shell
+## Status: phase 10 — divisions and spin-offs
 
-The vertical slice covers 1970–1985 as a newly founded integrated company. Milestones 1–3 are the simulation; milestone 4 is the Godot UI that plays it (see **Playing** below).
+The game covers 1970–1985. The vertical slice (milestones 1–6) is done, and the work now runs in phases (see **Roadmap** below): foundry and fabless companies, the DRAM line, and now divisions with their own books and spinning memory off as a company of its own.
 
 - **Calendar**: weekly ticks (4 per month, 48 per year), real time with pause comes with the UI.
 - **Deterministic RNG** that saves with the game, so a loaded save continues exactly.
@@ -26,6 +26,10 @@ The vertical slice covers 1970–1985 as a newly founded integrated company. Mil
 - **Customers** (11, fictional, in real countries) run requests for quotes each product cycle; bids are scored on performance against need, price against the going rate, reputation, loyalty and delivery risk. Winners get contracts for the customer's share of the segment, with yearly price-downs, penalties for short deliveries and cancellation after three bad months. Short orders are topped up from better bins (down-binning).
 - **Open market**: list a chip bin at a price; distributors split demand by performance, price and reputation.
 - **Rivals**: Meridian Integrated and Kestrel Devices reach nodes on history's schedule plus their lag and slips, design real chips with the same maths as you, bid on requests, grow capacity and start price wars when their fabs sit idle.
+- **Floorplan editor and wafer map** (milestone 5), **events, decisions and history screens** (milestone 6): earthquakes, fires, strikes, contamination, errata, poaching, recessions, the oil crises, price wars and memory price crashes.
+- **Foundry and fabless** (phase 8): start as an integrated maker, a fabless designer renting wafers from foundries, or a foundry selling wafers and custom chips (ASICs) to clients; sell fabs to foundries and lease wafers back; switch model later.
+- **DRAM** (phase 9): five generations (1K to 256K) as markets of their own that sell on price alone, DRAM cell arrays (3-transistor, 1-transistor, redundant, trench), memory rivals Cascade and Hokuto, shortages and the 1985 price collapse.
+- **Divisions and spin-offs** (phase 10): every sale and cost is booked to a division (logic, memory, foundry services, corporate), fab costs split by what each fab makes. Spin memory off as a company of its own: choose the fabs that go and how much you keep, investors pay for the rest (valued on its equipment or ten years' profit). It then competes like a rival but keeps real books (running costs, engineers, research, capital for new capacity, borrowing, dividends) and can go bankrupt. Sell or buy shares in it, set its dividend while you control the board, and keep a five-year promise not to compete in memory.
 - **Design lifecycle**: design teams, design time from transistor count and verification effort, tape-out and mask sets, first silicon, validation that finds most bugs, steppings, release; fabs make released chips and bin every lot.
 
 ## Playing
@@ -33,7 +37,7 @@ The vertical slice covers 1970–1985 as a newly founded integrated company. Mil
 Open the project in Godot 4.7 .NET, press **Build**, then **Run** (F5).
 
 - **Time** runs in weeks: Pause / 1× / 2× / 4× / 8× (game weeks per second), **Space** to pause, *Next week* to step. The game pauses itself when a customer asks for bids, a chip's silicon needs a decision, a node is ready, or something goes badly wrong (switch these on the Company tab).
-- **Company**: last month's books, the bank (borrow and repay), revenue/profit and cash charts, news.
+- **Company**: last month's books, results by division, spin-offs and your subsidiaries, the bank (borrow and repay), revenue/profit and cash charts, news.
 - **Design**: your design team, chips through tape-out → silicon → validation → steppings → release. New chips come from a market brief laid out by the design house (the floorplan editor is milestone 5); tune the rated clock and verification effort and see area, clock, power, performance, yield, cost per chip and design effort before you commit.
 - **Fabs**: build fabs (real sites, grants, live quote), choose what each makes and how many wafer starts, set process-engineering spend, watch defect density and lot binning, expand a working fab, retool it to a newer node or close it.
 - **Research**: the node race — start programmes at 0.5–2× budget (more money, less slip risk), watch for slips, see where the rivals are.
@@ -61,19 +65,34 @@ To open the game project: Godot project manager → **Import** → `project.godo
 | Folder | What's there |
 | --- | --- |
 | `Scenes/Main.tscn`, `src/UI/` | Godot UI built in code: `Main.cs` (menu, top bar, time, auto-pause, saves, interface scaling), `Ui.cs` (theme and helpers), `LineChart.cs`, one file per tab |
-| `src/Sim/` | Plain C# simulation, no Godot types. `Core/` calendar, RNG, ledger, finance, state, saves · `Fab/` fabs, learning curve, process research · `Design/` yield model, chip designs, analysis, binning, design teams · `Data/` data definitions and loader · `Market/` inventory, open market, RFQs, contracts, rival AI · `Simulation.cs` the weekly loop |
+| `src/Sim/` | Plain C# simulation, no Godot types. `Core/` calendar, RNG, ledger, finance, state, saves · `Fab/` fabs, learning curve, process research · `Design/` yield model, chip designs, analysis, binning, design teams · `Data/` data definitions and loader · `Market/` inventory, open market, RFQs, contracts, rival AI · `Foundry/` wafer supply, foundry clients, custom chips · `Events/` world events and decisions · `Corporate/` divisions, spin-offs and subsidiaries · `Simulation.cs` the weekly loop |
 | `data/` | JSON game data (nodes, locations, blocks, packages, segments, customers, rivals) — see `data/README.md` |
 | `tests/SiliconeTycoon.Sim.Tests/` | xUnit tests; compiles `src/Sim` directly |
 | `tools/SimRunner/` | Headless console run of the sim |
 
 Code copied from Console Tycoon's `Core/` (calendar lookup, money formatting, reputation, loans, JSON saves) is marked in comments.
 
-## Roadmap (vertical slice)
+## Roadmap
+
+The vertical slice (1970–1985, integrated company):
 
 1. ✅ Sim core
 2. ✅ Design model: blocks, floorplan, derived stats, binning, design lifecycle
 3. ✅ Market: segments, customers, bids, contracts, rival AI
 4. ✅ Godot shell: main screen, time controls, dashboard, charts, and working screens for design, fabs, research and market
-5. Floorplan editor and wafer map
-6. Fab and market screens, events
-7. Balance pass and playtest
+5. ✅ Floorplan editor and wafer map
+6. ✅ Fab and market screens, events
+7. Balance pass and playtest (ongoing, alongside each phase)
+
+Phases after the slice (the order can change):
+
+8. ✅ Foundry and fabless: company types, wafer supply, foundry clients, custom chips, selling fabs, switching model
+9. ✅ DRAM line: density markets, DRAM cell arrays, memory rivals, price cycles
+10. ✅ Divisions and spin-offs: profit and loss by division, spin memory off as a subsidiary, its own books, your stake and dividends
+11. Graphics line: graphics chips and boards, board partners and own-brand cards
+12. 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash memory, new rivals, the pure-play foundry, the DRAM trade deal
+13. Packaging through the eras: PGA and QFP, BGA and flip chip, multi-chip modules and stacking
+14. Starts: take over a pre-existing company, era scenarios
+15. Licensing and patents
+16. Stock market: IPO, shares, takeovers, merging subsidiaries back
+17. 1995 to today: the later nodes, mobile, data centre, AI accelerators

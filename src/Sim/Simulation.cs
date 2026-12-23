@@ -110,6 +110,7 @@ namespace SiliconeTycoon.Sim
             foreach (var f in s.Fabs) FabOps.MonthEnd(d, s, f);
             Market.MonthEnd(d, s);
             Foundry.MonthEnd(d, s);
+            Subsidiaries.MonthEnd(d, s);
             DesignOps.MonthEnd(s);
             Finance.MonthEnd(s);
             s.Ledger.Close(s.MonthIndex);

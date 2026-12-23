@@ -28,3 +28,20 @@ The full, living design doc is here: <https://claude.ai/artifact/LQmY5vYonfsrpmk
 7. Balance pass and playtest
 
 Done when a new player can found a company in 1970, ship at least three chips, survive one bust and finish 1985 with a score.
+
+## Phases after the slice
+
+Each phase ends with a build, the tests passing and a playtest. The order can change.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 8 | Foundry and fabless: company types, wafer supply, foundry clients, custom chips, selling fabs, switching model | Done |
+| 9 | DRAM line: density markets, DRAM cell arrays, memory rivals, price cycles | Done |
+| 10 | Divisions and spin-offs: profit and loss by division, memory spin-off as a subsidiary with its own books, stake, dividends, non-compete | Done |
+| 11 | Graphics line: graphics chips and boards, board partners and own-brand cards | Next |
+| 12 | 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash, new rivals, the pure-play foundry | |
+| 13 | Packaging through the eras: PGA/QFP, BGA/flip chip, multi-chip modules, stacking | |
+| 14 | Starts: pre-existing companies, era scenarios | |
+| 15 | Licensing and patents | |
+| 16 | Stock market: IPO, shares, takeovers, merging subsidiaries back | |
+| 17 | 1995 to today | |

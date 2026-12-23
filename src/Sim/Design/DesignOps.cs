@@ -103,7 +103,7 @@ namespace SiliconeTycoon.Sim
             c.StartedTick = s.Tick;
             c.WeeksLeft = Math.Max(1, (int)Math.Ceiling(st.EngineerMonths / team.Engineers * Calendar.WeeksPerMonth));
             team.ProjectId = c.Id;
-            if (st.DesignHouseFee > 0) s.Ledger.Book(Accounts.DesignHouse, -st.DesignHouseFee);
+            if (st.DesignHouseFee > 0) s.Ledger.Book(Accounts.DesignHouse, -st.DesignHouseFee, Divisions.Of(d, c));
             s.Log($"{team.Name} starts the {c.Name}: {st.Transistors:N0} transistors on {d.Node(c.NodeId).Name}, about {c.WeeksLeft / Calendar.WeeksPerMonth} months to tape-out.", 1);
             return null;
         }
@@ -124,7 +124,7 @@ namespace SiliconeTycoon.Sim
         static void TapeOut(GameState s, ChipDesign c, ProcessNodeDef n)
         {
             double masks = n.MaskSetCost * s.Inflation * (c.Stepping == 0 ? 1 : SteppingMaskShare);
-            s.Ledger.Book(Accounts.MaskSets, -masks);
+            s.Ledger.Book(Accounts.MaskSets, -masks, Divisions.Of(null, c));
             c.MaskSpend += masks;
             if (c.Stepping == 0) c.HiddenBugs = s.Rng.Poisson(ExpectedBugs(c, c.Stats));
             c.Stage = DesignStage.Silicon;
@@ -197,8 +197,8 @@ namespace SiliconeTycoon.Sim
 
         public static void MonthEnd(GameState s)
         {
-            int engineers = s.DesignTeams.Sum(t => t.Engineers);
-            if (engineers > 0) s.Ledger.Book(Accounts.DesignStaff, -engineers * Salary * s.Inflation);
+            foreach (var t in s.DesignTeams.Where(t => t.Engineers > 0))
+                s.Ledger.Book(Accounts.DesignStaff, -t.Engineers * Salary * s.Inflation, Divisions.OfTeam(null, s, t));
         }
     }
 }

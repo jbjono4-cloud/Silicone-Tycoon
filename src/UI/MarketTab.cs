@@ -336,7 +336,8 @@ namespace SiliconeTycoon.UI
             foreach (var r in S.Rivals)
             {
                 var best = Rivals.BestNode(D, r);
-                b.AddChild(Ui.Title(r.Name, 15));
+                var mine = Subsidiaries.Get(S, r.Id);
+                b.AddChild(Ui.Title(r.Name + (mine != null ? $"  (spun off from you; you own {mine.Stake:P0})" : ""), 15));
                 string conv = r.ConvertingNodeId != null ? $" (converting to {D.Node(r.ConvertingNodeId).Name})" : "";
                 b.AddChild(Ui.L($"{best?.Name ?? "—"}{conv} · makes {Ui.Units(r.Capacity)} chips a month ({r.LastUtilisation:P0} used) · {Format.Big(r.LastMonthRevenue)} revenue last month · reputation {r.Rep * 100:+0;-0;0}" +
                                 (r.PriceWar ? " · PRICE WAR" : ""), 12, r.PriceWar ? Ui.Warn : Ui.Muted));

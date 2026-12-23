@@ -25,7 +25,8 @@ namespace SiliconeTycoon.Sim
 
         public static double LoanLimit(GameState s)
         {
-            double collateral = s.Fabs.Sum(f => (f.Stage == FabStage.Construction ? f.CapexPaid + f.BookValue : f.BookValue) + f.ExpandPaid);
+            double collateral = s.Fabs.Sum(f => (f.Stage == FabStage.Construction ? f.CapexPaid + f.BookValue : f.BookValue) + f.ExpandPaid)
+                                + s.Subsidiaries.Where(x => !x.Failed).Sum(x => Subsidiaries.StakeValue(s, x));   // shares the bank can hold
             double limit = Math.Max(3_000_000 * s.Inflation, 12 * s.Ledger.AverageRevenue(3)) + 0.7 * collateral;
             return limit * Math.Max(0.3, 0.75 + 0.35 * s.Rep);
         }
@@ -69,8 +70,13 @@ namespace SiliconeTycoon.Sim
         {
             double interest = s.Ledger.Loans.Sum(l => l.Principal * l.AnnualRate / 12.0);
             if (interest > 0) s.Ledger.Book(Accounts.Interest, -interest);
-            double revenue = s.Ledger.Current.Values.Where(v => v > 0).Sum();
-            s.Ledger.Book(Accounts.Overhead, -(HeadOffice * s.Inflation + SgaShare * revenue));
+            s.Ledger.Book(Accounts.Overhead, -HeadOffice * s.Inflation);
+            // selling, marketing and admin follow each division's sales
+            foreach (var div in Divisions.All)
+            {
+                double revenue = s.Ledger.DivisionRevenue(div);
+                if (revenue > 0) s.Ledger.Book(Accounts.Overhead, -SgaShare * revenue, div);
+            }
         }
     }
 }

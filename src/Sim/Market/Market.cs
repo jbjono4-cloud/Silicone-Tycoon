@@ -197,6 +197,7 @@ namespace SiliconeTycoon.Sim
             if (price < 0) return "The price can't be negative.";
             if (c.CustomFor != null && price > 0) return $"The {c.Name} was made for another customer.";
             if (price > 0 && Foundry.FoundryBlock(s) is string blocked) return blocked;
+            if (price > 0 && Subsidiaries.NonCompete(null, s, c) is string promised) return promised;
             double track = s.Listings.FirstOrDefault(l => l.DesignId == designId && l.Bin == bin)?.Track ?? 0;
             s.Listings.RemoveAll(l => l.DesignId == designId && l.Bin == bin);
             if (price > 0) s.Listings.Add(new Listing { DesignId = designId, Bin = bin, Price = price, Track = track });
@@ -282,7 +283,7 @@ namespace SiliconeTycoon.Sim
                         double got = Take(s, o.listing.DesignId, o.listing.Bin, want);
                         if (got <= 0) continue;
                         soldOpen = true;
-                        s.Ledger.Book(Accounts.Sales, got * o.price);
+                        s.Ledger.Book(Accounts.Sales, got * o.price, Divisions.OfDesign(d, s, o.listing.DesignId));
                         rec.PlayerUnits += got;
                         rec.PlayerRevenue += got * o.price;
                     }
@@ -291,6 +292,8 @@ namespace SiliconeTycoon.Sim
                         double got = Math.Min(want, Math.Max(0, o.rival.Capacity - o.rival.UsedThisMonth));
                         o.rival.UsedThisMonth += got;
                         o.rival.RevenueThisMonth += got * o.price;
+                        var rp = Rivals.OpenMarketOffer(d, s, o.rival, seg);
+                        o.rival.CostThisMonth += got * (rp != null ? Rivals.Cost(s, rp) : o.price / Rivals.MinMarkup);
                         rec.RivalUnits += got;
                     }
                 }
@@ -351,6 +354,7 @@ namespace SiliconeTycoon.Sim
             var c = s.Design(designId);
             if (c == null) return "Unknown chip.";
             if (c.Stage == DesignStage.Draft || c.Stage == DesignStage.Cancelled) return "Start the chip's design before bidding with it.";
+            if (Subsidiaries.NonCompete(d, s, c) is string promised) return promised;
             string err = CheckBid(d, r, c, bin, price);
             if (err != null) return err;
             if (maxUnits < 0) return "The volume can't be negative.";
@@ -545,6 +549,8 @@ namespace SiliconeTycoon.Sim
                     {
                         rival.UsedThisMonth += made;
                         rival.RevenueThisMonth += made * price;
+                        var rp = Rivals.Product(s, rival.Id, k.DesignId);
+                        rival.CostThisMonth += made * (rp != null ? Rivals.Cost(s, rp) : price / Rivals.MinMarkup);
                     }
                     k.Delivered += made;
                     k.LastMonthDelivered = made;
@@ -567,7 +573,8 @@ namespace SiliconeTycoon.Sim
                 double got = c != null && c.Stage == DesignStage.Released ? TakeWithDownBin(s, c, k.Bin, ordered) : 0;
                 k.Delivered += got;
                 k.LastMonthDelivered = got;
-                if (got > 0) s.Ledger.Book(Accounts.Sales, got * price);
+                string div = Divisions.Of(d, c);
+                if (got > 0) s.Ledger.Book(Accounts.Sales, got * price, div);
                 rec.PlayerUnits += got;
                 rec.PlayerRevenue += got * price;
 
@@ -582,7 +589,7 @@ namespace SiliconeTycoon.Sim
                 }
 
                 k.Shortfall += missing;
-                s.Ledger.Book(Accounts.Penalties, -missing * price * PenaltyShare);
+                s.Ledger.Book(Accounts.Penalties, -missing * price * PenaltyShare, div);
                 AdjustRep(s, -0.03 * shortShare);
                 if (cs != null) cs.Satisfaction = Math.Max(0, cs.Satisfaction - 0.1 * shortShare);
                 k.ShortMonths = shortShare > 0.5 ? k.ShortMonths + 1 : 0;
@@ -599,7 +606,7 @@ namespace SiliconeTycoon.Sim
         }
 
         /// <summary>After a cancelled contract the customer buys from the rest of the industry and asks for bids again soon.</summary>
-        static void Retender(GameState s, CustomerDef cust, CustomerState cs, int month)
+        internal static void Retender(GameState s, CustomerDef cust, CustomerState cs, int month)
         {
             cs.SupplierId = Others;
             cs.ContractId = null;
@@ -661,6 +668,7 @@ namespace SiliconeTycoon.Sim
             {
                 r.UsedThisMonth = 0;
                 r.RevenueThisMonth = 0;
+                r.CostThisMonth = 0;
             }
             var records = d.Segments.ToDictionary(x => x.Id, x => new MarketRecord
             {
@@ -689,8 +697,11 @@ namespace SiliconeTycoon.Sim
                 it.SoldThisMonth = 0;
             }
             s.Inventory.RemoveAll(x => x.Units <= 0.5 && x.MadeLastMonth <= 0 && x.SoldLastMonth <= 0);
-            double carrying = s.Inventory.Sum(it => CarryingCost(s, it));
-            if (carrying > 0) s.Ledger.Book(Accounts.Warehousing, -carrying);
+            foreach (var g in s.Inventory.GroupBy(it => Divisions.OfDesign(d, s, it.DesignId)))
+            {
+                double carrying = g.Sum(it => CarryingCost(s, it));
+                if (carrying > 0) s.Ledger.Book(Accounts.Warehousing, -carrying, g.Key);
+            }
         }
 
         // ------------------------------------------------------------------ surplus stock
@@ -748,7 +759,7 @@ namespace SiliconeTycoon.Sim
                 units += it.Units;
                 it.Units = 0;
             }
-            s.Ledger.Book(Accounts.BrokerSales, cash);
+            s.Ledger.Book(Accounts.BrokerSales, cash, Divisions.Of(d, c));
             s.Listings.RemoveAll(l => l.DesignId == designId);
             s.Log($"A surplus broker takes {Format.Units(units)} {c.Name} chips for {Format.Big(cash)} (${cash / units:0.00} each).", 0);
             return null;

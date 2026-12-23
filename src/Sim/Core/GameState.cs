@@ -82,6 +82,9 @@ namespace SiliconeTycoon.Sim
         public List<WaferContract> WaferContracts = new List<WaferContract>();
         public List<AsicDeal> AsicDeals = new List<AsicDeal>();
 
+        /// <summary>Divisions spun off as companies of their own (see <see cref="Sim.Subsidiaries"/>).</summary>
+        public List<Subsidiary> Subsidiaries = new List<Subsidiary>();
+
         [JsonIgnore] public double Cash => Ledger.Cash;
         [JsonIgnore] public int Year => Calendar.YearOf(Tick);
         [JsonIgnore] public double YearF => Calendar.YearF(Tick);
