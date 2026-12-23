@@ -32,9 +32,9 @@ namespace SiliconeTycoon.Sim.Tests
         [Fact]
         public void MarketDataLoads()
         {
-            Assert.Equal(8, D.Segments.Count);   // 3 logic markets + 5 DRAM densities
+            Assert.Equal(10, D.Segments.Count);   // 3 logic markets + 5 DRAM densities + display controllers + graphics cards
             Assert.True(D.Customers.Count >= 8);
-            Assert.Equal(4, D.Rivals.Count);    // 2 logic + 2 memory makers
+            Assert.Equal(5, D.Rivals.Count);    // 2 logic + 2 memory makers + a graphics specialist
             Assert.Empty(D.Validate());
         }
 

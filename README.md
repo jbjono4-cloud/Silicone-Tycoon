@@ -4,9 +4,9 @@ A semiconductor industry tycoon, from a small chip company in 1970 to today: des
 
 Design doc: <https://claude.ai/artifact/LQmY5vYonfsrpmkjyUby5T> (decisions and slice plan in [docs/DESIGN.md](docs/DESIGN.md)).
 
-## Status: phase 10 — divisions and spin-offs
+## Status: phase 11 — graphics line
 
-The game covers 1970–1985. The vertical slice (milestones 1–6) is done, and the work now runs in phases (see **Roadmap** below): foundry and fabless companies, the DRAM line, and now divisions with their own books and spinning memory off as a company of its own.
+The game covers 1970–1985. The vertical slice (milestones 1–6) is done, and the work now runs in phases (see **Roadmap** below): foundry and fabless companies, the DRAM line, divisions with their own books and memory spin-offs, and now the graphics line: display controllers and PC graphics cards.
 
 - **Calendar**: weekly ticks (4 per month, 48 per year), real time with pause comes with the UI.
 - **Deterministic RNG** that saves with the game, so a loaded save continues exactly.
@@ -30,6 +30,7 @@ The game covers 1970–1985. The vertical slice (milestones 1–6) is done, and 
 - **Foundry and fabless** (phase 8): start as an integrated maker, a fabless designer renting wafers from foundries, or a foundry selling wafers and custom chips (ASICs) to clients; sell fabs to foundries and lease wafers back; switch model later.
 - **DRAM** (phase 9): five generations (1K to 256K) as markets of their own that sell on price alone, DRAM cell arrays (3-transistor, 1-transistor, redundant, trench), memory rivals Cascade and Hokuto, shortages and the 1985 price collapse.
 - **Divisions and spin-offs** (phase 10): every sale and cost is booked to a division (logic, memory, foundry services, corporate), fab costs split by what each fab makes. Spin memory off as a company of its own: choose the fabs that go and how much you keep, investors pay for the rest (valued on its equipment or ten years' profit). It then competes like a rival but keeps real books (running costs, engineers, research, capital for new capacity, borrowing, dividends) and can go bankrupt. Sell or buy shares in it, set its dividend while you control the board, and keep a five-year promise not to compete in memory.
+- **Graphics line** (phase 11): display controller chips for terminals and workstations from 1974 (CRT controllers, then bitmap graphics display controllers), and PC graphics cards from 1981. Design a card around your graphics chip: video memory (how many DRAM chips of which density; each is one data bit, so their number sets the memory bus up to what the chip drives), board length and layers (how many chips it can route), linear or switching power stage, heatsink, 8- or 16-bit slot — with bandwidth, power from the slot, cooling and cost worked out. Sell your own-brand cards (built to order from chip stock, memory and board bought as they sell, or your own DRAM at an internal transfer price) and/or sign board partners who build cards on your chip if your chip price leaves them their margin. A graphics specialist rival, Prism Graphics, and a Graphics division.
 - **Design lifecycle**: design teams, design time from transistor count and verification effort, tape-out and mask sets, first silicon, validation that finds most bugs, steppings, release; fabs make released chips and bin every lot.
 
 ## Playing
@@ -41,6 +42,7 @@ Open the project in Godot 4.7 .NET, press **Build**, then **Run** (F5).
 - **Design**: your design team, chips through tape-out → silicon → validation → steppings → release. New chips come from a market brief laid out by the design house (the floorplan editor is milestone 5); tune the rated clock and verification effort and see area, clock, power, performance, yield, cost per chip and design effort before you commit.
 - **Fabs**: build fabs (real sites, grants, live quote), choose what each makes and how many wafer starts, set process-engineering spend, watch defect density and lot binning, expand a working fab, retool it to a newer node or close it.
 - **Research**: the node race — start programmes at 0.5–2× budget (more money, less slip risk), watch for slips, see where the rivals are.
+- **Graphics** (from 1980): the card market, your cards and their prices, board partners and offers, and the card designer.
 - **Market**: demand and prices by segment, customers' requests for quotes (bid with a released or in-development chip, the whole volume or part of it, with a live score against the industry), your contracts, the warehouse and distributor price list, rivals and customers.
 
 A quick start: in **Design**, start a calculator chip on 10 µm; in **Fabs**, build a 10 µm fab; in **Research**, start 8 µm; press Space. Bid on requests as they come, release your chip when its silicon passes, point the fab at it and list it on the **Market** tab.
@@ -65,7 +67,7 @@ To open the game project: Godot project manager → **Import** → `project.godo
 | Folder | What's there |
 | --- | --- |
 | `Scenes/Main.tscn`, `src/UI/` | Godot UI built in code: `Main.cs` (menu, top bar, time, auto-pause, saves, interface scaling), `Ui.cs` (theme and helpers), `LineChart.cs`, one file per tab |
-| `src/Sim/` | Plain C# simulation, no Godot types. `Core/` calendar, RNG, ledger, finance, state, saves · `Fab/` fabs, learning curve, process research · `Design/` yield model, chip designs, analysis, binning, design teams · `Data/` data definitions and loader · `Market/` inventory, open market, RFQs, contracts, rival AI · `Foundry/` wafer supply, foundry clients, custom chips · `Events/` world events and decisions · `Corporate/` divisions, spin-offs and subsidiaries · `Simulation.cs` the weekly loop |
+| `src/Sim/` | Plain C# simulation, no Godot types. `Core/` calendar, RNG, ledger, finance, state, saves · `Fab/` fabs, learning curve, process research · `Design/` yield model, chip designs, analysis, binning, design teams · `Data/` data definitions and loader · `Market/` inventory, open market, RFQs, contracts, rival AI · `Foundry/` wafer supply, foundry clients, custom chips · `Events/` world events and decisions · `Corporate/` divisions, spin-offs and subsidiaries · `Cards/` graphics card design, the card market and board partners · `Simulation.cs` the weekly loop |
 | `data/` | JSON game data (nodes, locations, blocks, packages, segments, customers, rivals) — see `data/README.md` |
 | `tests/SiliconeTycoon.Sim.Tests/` | xUnit tests; compiles `src/Sim` directly |
 | `tools/SimRunner/` | Headless console run of the sim |
@@ -89,7 +91,7 @@ Phases after the slice (the order can change):
 8. ✅ Foundry and fabless: company types, wafer supply, foundry clients, custom chips, selling fabs, switching model
 9. ✅ DRAM line: density markets, DRAM cell arrays, memory rivals, price cycles
 10. ✅ Divisions and spin-offs: profit and loss by division, spin memory off as a subsidiary, its own books, your stake and dividends
-11. Graphics line: graphics chips and boards, board partners and own-brand cards
+11. ✅ Graphics line: display controllers, PC graphics cards and board design, board partners and own-brand cards
 12. 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash memory, new rivals, the pure-play foundry, the DRAM trade deal
 13. Packaging through the eras: PGA and QFP, BGA and flip chip, multi-chip modules and stacking
 14. Starts: take over a pre-existing company, era scenarios

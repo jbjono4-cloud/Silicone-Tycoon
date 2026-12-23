@@ -56,6 +56,8 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 
 `From`/`To` bound the years a segment exists. Metric `Memory` segments are DRAM densities: `Need` is the capacity in Kbit, and a part qualifies only for its exact density. `Demand` (chips a month), `Price` (1970 dollars per chip) and `Need` (performance a competitive chip has, in the segment's `Metric`: `Control`, `Compute` or `Graphics`) are `[[year, value], ...]` tables. `OpenShare` is the share bought through distributors; `PriceSensitivity` and `PerfWeight` shape how buyers score chips; `MaxPowerW` is what customers' products can cool and `MaxPins` the biggest package boards take. `Wants` lists features buyers look for: `{Feature, From, Weight, RequiredFrom}` — lacking one multiplies a chip's appeal by `1 - Weight`; from `RequiredFrom` distributors won't stock chips without it and requests insist on it.
 
+`Cards: true` marks a board market (PC graphics cards): what sells there is a card built around a graphics chip, judged on the card's graphics (the chip's, held back by video memory bandwidth), its video memory against `Vram` (`[[year, KB], ...]`) and the chip's features. `Price` and `Demand` are per card. Bare chips don't sell there; rivals and board partners sell cards on a standard board around their chips.
+
 ## customers.json
 
 `Share` of the segment each buys, `CycleMonths` (product generation and contract length), `LeadMonths` from award to first delivery, `PriceSensitivity` (multiplies the segment's), `Loyalty` (score bonus for the current supplier), `MaxPins` (biggest package their board takes), `Needs` (`{Feature, From}` they insist on beyond their market's must-haves) and `MinClock` (`[[year, MHz], ...]`, lowest clock their product works at). Shares plus the segment's `OpenShare` must not exceed 100%.
@@ -63,3 +65,7 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 ## rivals.json
 
 `NodeLagYears` behind history's node dates, `PriceFactor` (normal price as a share of the going price; never below cost × 1.1, and down to half in a price war), starting `Rep`, `StartShare` (starting capacity as a share of demand in its segments), `MaxShare` (the most of that demand it will build capacity for), design `Engineers`, and the `Segments` they compete in.
+
+## partners.json
+
+Board makers that build graphics cards around your chips and buy the chips from you: `From` (year they start), `Reach` (how much of the card market their shelves and catalogues reach), `MinMargin` (gross margin they need before they sign), `PriceFactor` (their cards' price against the going rate) and `Rep`.

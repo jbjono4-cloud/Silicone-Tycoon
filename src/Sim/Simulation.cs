@@ -109,6 +109,7 @@ namespace SiliconeTycoon.Sim
             Events.MonthEnd(d, s);
             foreach (var f in s.Fabs) FabOps.MonthEnd(d, s, f);
             Market.MonthEnd(d, s);
+            Cards.MonthEnd(d, s);
             Foundry.MonthEnd(d, s);
             Subsidiaries.MonthEnd(d, s);
             DesignOps.MonthEnd(s);

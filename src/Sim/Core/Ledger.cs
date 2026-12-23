@@ -33,6 +33,9 @@ namespace SiliconeTycoon.Sim
         public const string FabSale = "Gain or loss on fab sales";
         public const string SpinOff = "Gain or loss on spin-offs";
         public const string Dividends = "Dividends from subsidiaries";
+        public const string CardParts = "Graphics card parts";
+        /// <summary>Your own chips used by another division (memory on your graphics cards): income for one, cost for the other, nothing for the company.</summary>
+        public const string Transfers = "Internal transfers";
     }
 
     public class Loan

@@ -108,7 +108,7 @@ namespace SiliconeTycoon.Sim
         /// <summary>Whether distributors in a market will stock chips from this bin: close enough to competitive, cool enough, and with the features the market insists on.</summary>
         public static bool Qualifies(GameData d, SegmentDef seg, ChipDesign c, string bin, double year)
         {
-            if (c?.Stats == null) return false;
+            if (c?.Stats == null || seg.Cards) return false;   // a bare chip doesn't sell in a card market
             if (seg.Metric == Metric.Memory)
             {
                 // memory is sold by density: a part fits only its own socket
@@ -118,6 +118,10 @@ namespace SiliconeTycoon.Sim
             var have = Features.OfBin(d, c, bin);
             return seg.RequiredAt(year).All(have.Contains);
         }
+
+        /// <summary>Whether a chip sells in a market: on its own, or for a card market as the heart of a standard board (see <see cref="Cards"/>).</summary>
+        public static bool QualifiesIn(GameData d, GameState s, SegmentDef seg, ChipDesign c, string bin, double year) =>
+            seg.Cards ? c?.Stats != null && Cards.ChipQualifies(d, s, seg, c, bin, year) : Qualifies(d, seg, c, bin, year);
 
         /// <summary>How a market rates a bin's features (1 = everything buyers want).</summary>
         public static double FeatureFactor(GameData d, SegmentDef seg, ChipDesign c, string bin, double year) =>
@@ -151,6 +155,9 @@ namespace SiliconeTycoon.Sim
             it.Units += units;
             it.MadeThisMonth += units;
         }
+
+        /// <summary>Takes chips of exactly this bin from stock (as many as there are, up to <paramref name="units"/>).</summary>
+        public static double TakeExact(GameState s, string designId, string bin, double units) => Take(s, designId, bin, units);
 
         static double Take(GameState s, string designId, string bin, double units)
         {
@@ -204,7 +211,7 @@ namespace SiliconeTycoon.Sim
             return null;
         }
 
-        static double Attract(double perfRatio, double priceRatio, SegmentDef seg, double rep) =>
+        internal static double Attract(double perfRatio, double priceRatio, SegmentDef seg, double rep) =>
             Math.Pow(Math.Min(3, perfRatio), seg.PerfWeight) * Math.Pow(priceRatio, seg.PriceSensitivity) * rep;
 
         /// <summary>What buyers pay for a chip bin this month in the best market that will stock it (0 if none will).</summary>
@@ -238,6 +245,11 @@ namespace SiliconeTycoon.Sim
                 var rec = records[seg.Id];
                 double demand = rec.OpenDemand;
                 if (demand <= 0) continue;
+                if (seg.Cards)
+                {
+                    if (Cards.OpenMarket(d, s, year, seg, rec)) soldOpen = true;
+                    continue;
+                }
                 double need = seg.NeedAt(year);
 
                 var offers = new List<(string supplier, Listing listing, RivalState rival, double attract, double price)>();
@@ -728,7 +740,7 @@ namespace SiliconeTycoon.Sim
             var c = s.Design(it.DesignId);
             if (c?.Stats == null || it.Units <= 0) return 0;
             double year = s.YearF, best = 0;
-            foreach (var seg in d.Segments.Where(x => x.Active(year)))
+            foreach (var seg in d.Segments.Where(x => x.Active(year) && !x.Cards))
             {
                 double need = seg.NeedAt(year);
                 double fit = need > 0 ? Math.Min(1, Perf(c, it.Bin, seg.Metric) / need) : 0;

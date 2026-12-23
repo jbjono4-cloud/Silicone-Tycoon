@@ -131,7 +131,7 @@ while (s.Tick < endTick && !s.GameOver)
 
         // a chip for each active segment on the newest node whenever the team is free
         if (team.ProjectId == null)
-            foreach (var seg in d.Segments.Where(x => x.Active(s.YearF)))
+            foreach (var seg in d.Segments.Where(x => x.Active(s.YearF) && !x.Cards))   // cards are boards: the runner sells chips
             {
                 bool have = s.Designs.Any(c => c.NodeId == FabNode() && c.Stage != DesignStage.Cancelled && segmentOf.GetValueOrDefault(c.Id) == seg.Id);
                 if (!have && StartChip(seg)) break;

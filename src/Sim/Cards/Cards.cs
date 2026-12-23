@@ -1,0 +1,585 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace SiliconeTycoon.Sim
+{
+    public enum BoardSize { Half, Full }
+    public enum PowerStage { Linear, Switching }
+    public enum Cooler { None, Heatsink }
+    public enum HostBus { Isa8, Isa16 }
+
+    /// <summary>A board maker that builds and sells cards around other companies' graphics chips (partners.json).</summary>
+    public class PartnerDef
+    {
+        public string Id;
+        public string Name;
+        public string Country;
+        public int From = 1981;
+        /// <summary>Share of the card market's shelves and catalogues it reaches (scales how much it can sell).</summary>
+        public double Reach = 0.2;
+        /// <summary>Gross margin it needs on each card before it will sign.</summary>
+        public double MinMargin = 0.25;
+        /// <summary>Its cards' price as a share of the going price.</summary>
+        public double PriceFactor = 1;
+        public double Rep;
+    }
+
+    /// <summary>
+    /// A graphics card of your own design: one of your graphics chips on a board with video memory (DRAM chips, one data
+    /// bit each, so their number sets the memory bus width up to what the chip can drive), a power stage, a cooler and a
+    /// host bus connector.
+    /// </summary>
+    public class CardDesign
+    {
+        public string Id;
+        public string Name;
+        public string ChipId;
+        public string Bin;
+        /// <summary>DRAM density of the video memory chips, Kbit.</summary>
+        public int VramDensityK = 16;
+        public int VramChips = 16;
+        /// <summary>Use your own memory chips of that density when you have them in stock (at an internal transfer price), else buy them.</summary>
+        public bool OwnMemory = true;
+        public BoardSize Size = BoardSize.Half;
+        public int Layers = 2;
+        public PowerStage Power = PowerStage.Linear;
+        public Cooler Cooler = Cooler.None;
+        public HostBus Bus = HostBus.Isa8;
+        public int CreatedTick;
+
+        public CardDesign Clone() => (CardDesign)MemberwiseClone();
+    }
+
+    public class CardStats
+    {
+        public bool Valid;
+        public List<string> Errors = new List<string>();
+        public List<string> Warnings = new List<string>();
+        public double VramKB;
+        /// <summary>Data bits the board's video memory delivers per cycle: one per DRAM chip, up to the chip's memory bus.</summary>
+        public int BusBits;
+        public int ChipBusBits;
+        public double BandwidthMBs;
+        /// <summary>Bandwidth the chip's graphics units could use at its clock.</summary>
+        public double NeededMBs;
+        public double ChipGraphics;
+        /// <summary>The card's graphics performance: the chip's, held back by memory bandwidth, lifted a little by extra memory (more colours and resolution).</summary>
+        public double Graphics;
+        public double ChipW;
+        public double PowerW;
+        /// <summary>Drawn from the slot, after the power stage's losses.</summary>
+        public double SlotW;
+        public double SlotLimitW;
+        public int Packages;
+        public int MaxVramChips;
+        /// <summary>Per card, current dollars.</summary>
+        public double ChipCost;
+        public double VramCost;
+        public double BoardCost;
+        public double Cost;
+        public List<string> Features = new List<string>();
+        public string FirstError => Errors.FirstOrDefault();
+    }
+
+    public class CardListing
+    {
+        public string CardId;
+        public double Price;
+        public double SoldLastMonth;
+        public double SoldThisMonth;
+    }
+
+    /// <summary>A board partner building cards around one of your chips, buying the chips from you at an agreed price.</summary>
+    public class PartnerDeal
+    {
+        public string Id;
+        public string PartnerId;
+        public string DesignId;
+        public string Bin;
+        public double ChipPrice;
+        public int StartMonth;
+        public int EndMonth;
+        public bool Active = true;
+        public double Units;
+        public double UnitsThisMonth;
+        public double LastMonthUnits;
+    }
+
+    public class PartnerQuote
+    {
+        public string Problem;
+        public CardStats Card;
+        /// <summary>What a card costs the partner to build with your chip at the offered price.</summary>
+        public double PartnerCost;
+        /// <summary>What the partner would sell it for.</summary>
+        public double CardPrice;
+        public double Margin;
+        public double MinMargin;
+        /// <summary>The most you can charge for the chip and still have the partner sign.</summary>
+        public double MaxChipPrice;
+    }
+
+    /// <summary>
+    /// Graphics cards: board design and analysis, the card market (your own-brand cards, partners' cards built on your
+    /// chips, rivals' cards and the rest of the industry), and board partner deals.
+    /// </summary>
+    public static class Cards
+    {
+        // ---- board engineering (prices in 1970 dollars)
+        public const int Isa8Year = 1981;
+        public const int Isa16Year = 1984;
+        public const int SwitchingYear = 1980;
+        /// <summary>Glue logic, video DAC, connectors and crystal: watts and parts.</summary>
+        public const double GlueW = 2.0;
+        public const int GluePackages = 14;
+        public const double GlueCost = 12;
+        public const double AssemblyCost = 4;
+        public const double AssemblyPerPackage = 0.1;
+        /// <summary>Bandwidth a unit of chip graphics performance can use, MB/s.</summary>
+        public const double MBsPerGraphics = 1.0;
+        /// <summary>How much better a card does with more video memory than buyers expect (per doubling), capped.</summary>
+        public const double VramBonusPerDoubling = 0.12;
+        public const double VramBonusCap = 1.4;
+        /// <summary>Internal price for your own memory chips used on cards, as a share of the market price.</summary>
+        public const double TransferShare = 1.0;
+        /// <summary>Buying memory chips costs a little over the market price.</summary>
+        public const double BuyMarkup = 1.05;
+        public const int PartnerMonths = 12;
+        /// <summary>Most a card's chip should burn: what a heatsink sheds, less a margin. Design briefs for card chips use it.</summary>
+        public const double ChipPowerBudget = 3.5;
+
+        public static readonly int[] Densities = { 1, 4, 16, 64, 256 };
+
+        public static double SlotLimit(HostBus b) => b == HostBus.Isa16 ? 15 : 10;
+        public static double StageLimit(PowerStage p) => p == PowerStage.Switching ? 25 : 10;
+        public static double StageEfficiency(PowerStage p) => p == PowerStage.Switching ? 0.82 : 0.6;
+        public static double StageCost(PowerStage p) => p == PowerStage.Switching ? 4 : 1.5;
+        public static double CoolerLimit(Cooler c) => c == Cooler.Heatsink ? 4 : 1.5;
+        public static double CoolerCost(Cooler c) => c == Cooler.Heatsink ? 1 : 0;
+        public static double PcbCost(BoardSize size, int layers) => (size == BoardSize.Full ? 7 : 4) * (layers >= 4 ? 1.8 : 1);
+        public static int MaxVram(BoardSize size, int layers) => (size == BoardSize.Full ? 48 : 24) * (layers >= 4 ? 3 : 2) / 2;
+
+        /// <summary>Cycles a second a DRAM of this density manages in a video memory, MHz.</summary>
+        public static double DramMHz(int densityK) => densityK switch { 1 => 2.0, 4 => 2.5, 16 => 3.0, 64 => 3.5, _ => 4.0 };
+        /// <summary>Watts a DRAM chip of this density draws while being read for the screen.</summary>
+        public static double DramW(int densityK) => densityK switch { 1 => 0.4, 4 => 0.35, 16 => 0.3, 64 => 0.25, _ => 0.3 };
+
+        public static SegmentDef DensitySegment(GameData d, int densityK) =>
+            d.Segments.FirstOrDefault(x => x.Metric == Metric.Memory && x.Need != null && Math.Abs(x.NeedAt(x.From) - densityK) < 1e-6);
+
+        /// <summary>Memory densities you can put on a card this year: on sale now, or still made in volume.</summary>
+        public static List<int> DensitiesAt(GameData d, double year) =>
+            Densities.Where(k => DensitySegment(d, k) is SegmentDef x && year >= x.From && year < x.To + 1).ToList();
+
+        /// <summary>What a memory chip of a density costs to buy this month (current dollars).</summary>
+        public static double VramPrice(GameData d, GameState s, int densityK)
+        {
+            var seg = DensitySegment(d, densityK);
+            return seg == null ? double.PositiveInfinity : Market.MarketPrice(s, seg, s.YearF) * BuyMarkup;
+        }
+
+        /// <summary>Your released memory chip of a density with the most stock, if any.</summary>
+        public static ChipDesign OwnMemoryChip(GameState s, int densityK) =>
+            s.Designs.Where(c => c.Stage == DesignStage.Released && c.CustomFor == null && c.Stats != null && Math.Abs(c.Stats.DramKbits - densityK) < 1e-6)
+                     .OrderByDescending(c => s.Inventory.Where(x => x.DesignId == c.Id).Sum(x => x.Units)).FirstOrDefault();
+
+        public static CardDesign Card(GameState s, string id) => s.Cards.FirstOrDefault(c => c.Id == id);
+
+        // ------------------------------------------------------------------ analysis
+
+        /// <summary>Works out a card from its chip (any company's: rivals and partners use this too) and board choices.</summary>
+        public static CardStats Analyze(GameData d, GameState s, CardDesign card, ChipDesign chip, SegmentDef seg = null)
+        {
+            var st = new CardStats();
+            double year = s.YearF;
+            seg ??= d.Segments.FirstOrDefault(x => x.Cards);
+            if (chip?.Stats == null) { st.Errors.Add("Choose a graphics chip."); return st; }
+            string bin = card.Bin ?? Binning.BinsFor(chip)[0].Name;
+            if (chip.Stats.GraphicsUnits <= 0) st.Errors.Add($"The {chip.Name} has no graphics unit.");
+            if (card.VramChips < 1) st.Errors.Add("A card needs video memory.");
+            if (!DensitiesAt(d, year).Contains(card.VramDensityK)) st.Errors.Add($"{card.VramDensityK}K memory chips aren't available in {s.Year}.");
+            if (card.Bus == HostBus.Isa16 && year < Isa16Year) st.Errors.Add($"The 16-bit slot arrives in {Isa16Year}.");
+            if (card.Power == PowerStage.Switching && year < SwitchingYear) st.Errors.Add($"Switching regulators small enough for a card arrive in {SwitchingYear}.");
+            if (card.Layers != 2 && card.Layers != 4) st.Errors.Add("Boards have 2 or 4 layers.");
+
+            st.ChipBusBits = (int)Math.Round(chip.Blocks.Select(p => (b: d.Block(p.BlockId), p)).Where(x => x.b?.Kind == BlockKind.MemoryInterface)
+                                                  .Sum(x => DesignLab.Eff(x.b, x.p).BytesPerClock) * 8);
+            if (st.ChipBusBits <= 0) st.Errors.Add($"The {chip.Name} has no memory interface to drive video memory.");
+            st.BusBits = Math.Min(Math.Max(0, card.VramChips), st.ChipBusBits);
+            st.VramKB = Math.Max(0, card.VramChips) * card.VramDensityK / 8.0;
+            st.BandwidthMBs = st.BusBits / 8.0 * DramMHz(card.VramDensityK);
+            st.ChipGraphics = Market.Perf(chip, bin, Metric.Graphics);
+            st.NeededMBs = st.ChipGraphics * MBsPerGraphics;
+            double bwFactor = st.NeededMBs <= 0 ? 0 : Math.Min(1, st.BandwidthMBs / st.NeededMBs);
+            double minVram = seg?.VramAt(year) ?? 0;
+            double vramFactor = minVram > 0 && st.VramKB > minVram ? Math.Min(VramBonusCap, 1 + VramBonusPerDoubling * Math.Log2(st.VramKB / minVram)) : 1;
+            st.Graphics = st.ChipGraphics * bwFactor * vramFactor;
+            if (bwFactor < 0.95 && st.ChipBusBits > 0)
+                st.Warnings.Add(st.BusBits < st.ChipBusBits
+                    ? $"Video memory holds the chip back to {bwFactor:P0}: {card.VramChips} chips give a {st.BusBits}-bit bus; the chip can drive {st.ChipBusBits} bits."
+                    : $"Video memory holds the chip back to {bwFactor:P0}: even a {st.BusBits}-bit bus of {card.VramDensityK}K chips gives only {st.BandwidthMBs:0.#} of the {st.NeededMBs:0.#} MB/s it could use.");
+            if (card.VramChips > st.ChipBusBits && st.ChipBusBits > 0)
+                st.Warnings.Add($"{card.VramChips - st.ChipBusBits} chips beyond the {st.ChipBusBits}-bit bus add capacity, not speed.");
+            if (minVram > 0 && st.VramKB < minVram)
+                st.Warnings.Add($"Buyers expect at least {minVram:0} KB of video memory this year; this card has {st.VramKB:0.#} KB.");
+
+            st.MaxVramChips = MaxVram(card.Size, card.Layers);
+            st.Packages = 1 + card.VramChips + GluePackages;
+            if (card.VramChips > st.MaxVramChips)
+                st.Errors.Add($"A {(card.Size == BoardSize.Full ? "full" : "half")}-length {card.Layers}-layer board has room to route {st.MaxVramChips} memory chips; this one has {card.VramChips}.");
+
+            st.ChipW = Market.Power(chip, bin);
+            st.PowerW = st.ChipW + card.VramChips * DramW(card.VramDensityK) + GlueW;
+            st.SlotW = st.PowerW / StageEfficiency(card.Power);
+            st.SlotLimitW = SlotLimit(card.Bus);
+            if (st.PowerW > StageLimit(card.Power)) st.Errors.Add($"The card needs {st.PowerW:0.#} W; a {(card.Power == PowerStage.Linear ? "linear" : "switching")} stage delivers {StageLimit(card.Power):0} W.");
+            if (st.SlotW > st.SlotLimitW) st.Errors.Add($"It draws {st.SlotW:0.#} W from the slot (after the power stage's losses); the {(card.Bus == HostBus.Isa16 ? "16" : "8")}-bit slot gives {st.SlotLimitW:0} W.");
+            else if (st.SlotW > st.SlotLimitW * 0.85) st.Warnings.Add($"{st.SlotW:0.#} W is close to the slot's {st.SlotLimitW:0} W.");
+            if (st.ChipW > CoolerLimit(card.Cooler))
+                st.Errors.Add($"The {chip.Name} burns {st.ChipW:0.##} W; {(card.Cooler == Cooler.None ? "bare, it can shed" : "a heatsink sheds")} {CoolerLimit(card.Cooler):0.#} W.");
+
+            double infl = s.Inflation;
+            st.ChipCost = Finite(chip.Stats.CostPerGoodDie);
+            st.VramCost = card.VramChips * Finite(VramPrice(d, s, card.VramDensityK));
+            st.BoardCost = (PcbCost(card.Size, card.Layers) + StageCost(card.Power) + CoolerCost(card.Cooler) + GlueCost + AssemblyCost + AssemblyPerPackage * st.Packages) * infl;
+            st.Cost = st.ChipCost + st.VramCost + st.BoardCost;
+            st.Features = Features.OfBin(d, chip, bin).ToList();
+            st.Valid = st.Errors.Count == 0;
+            return st;
+        }
+
+        static double Finite(double v) => double.IsInfinity(v) || double.IsNaN(v) ? 0 : v;
+
+        /// <summary>Whether card buyers would take this card: valid, fast enough, enough video memory and the features they insist on.</summary>
+        public static bool Qualifies(SegmentDef seg, CardStats st, double year) =>
+            st.Valid && st.Graphics >= seg.NeedAt(year) * Market.OpenMarketMinShare && st.VramKB >= seg.VramAt(year) - 1e-9
+            && seg.RequiredAt(year).All(st.Features.Contains);
+
+        /// <summary>
+        /// The board a partner or rival builds around a chip: the cheapest memory that fills the chip's bus and buyers'
+        /// expectations, on the smallest board, power stage and cooler that work, on the newest slot.
+        /// </summary>
+        public static CardDesign Standard(GameData d, GameState s, ChipDesign chip, string bin, SegmentDef seg)
+        {
+            double year = s.YearF;
+            var card = new CardDesign { ChipId = chip?.Id, Bin = bin, OwnMemory = false, Bus = year >= Isa16Year ? HostBus.Isa16 : HostBus.Isa8 };
+            if (chip?.Stats == null) return card;
+            int busBits = (int)Math.Round(chip.Blocks.Select(p => (b: d.Block(p.BlockId), p)).Where(x => x.b?.Kind == BlockKind.MemoryInterface)
+                                              .Sum(x => DesignLab.Eff(x.b, x.p).BytesPerClock) * 8);
+            double minKB = seg?.VramAt(year) ?? 0;
+            double best = double.PositiveInfinity;
+            foreach (int k in DensitiesAt(d, year))
+            {
+                int n = Math.Max(Math.Max(1, busBits), (int)Math.Ceiling(minKB * 8 / k));
+                double cost = n * VramPrice(d, s, k);
+                if (cost < best) { best = cost; card.VramDensityK = k; card.VramChips = n; }
+            }
+            double chipW = Market.Power(chip, bin);
+            card.Cooler = chipW > CoolerLimit(Cooler.None) ? Cooler.Heatsink : Cooler.None;
+            card.Size = card.VramChips > MaxVram(BoardSize.Half, 2) ? BoardSize.Full : BoardSize.Half;
+            card.Layers = card.VramChips > MaxVram(card.Size, 2) ? 4 : 2;
+            double watts = chipW + card.VramChips * DramW(card.VramDensityK) + GlueW;
+            card.Power = watts > StageLimit(PowerStage.Linear) * 0.9 || watts / StageEfficiency(PowerStage.Linear) > SlotLimit(card.Bus) * 0.9
+                ? (year >= SwitchingYear ? PowerStage.Switching : PowerStage.Linear) : PowerStage.Linear;
+            return card;
+        }
+
+        /// <summary>Whether a chip can be the heart of a card buyers would take (on the standard board): what the market checks for rivals' chips.</summary>
+        public static bool ChipQualifies(GameData d, GameState s, SegmentDef seg, ChipDesign chip, string bin, double year)
+        {
+            var st = Analyze(d, s, Standard(d, s, chip, bin, seg), chip, seg);
+            return Qualifies(seg, st, year);
+        }
+
+        // ------------------------------------------------------------------ your cards
+
+        public static string Save(GameData d, GameState s, CardDesign card)
+        {
+            if (card == null) return "No card.";
+            card.Name = card.Name?.Trim();
+            if (string.IsNullOrEmpty(card.Name)) return "Give the card a name.";
+            if (s.Cards.Any(c => c.Name == card.Name && c.Id != card.Id)) return $"You already have a card called {card.Name}.";
+            var chip = s.Design(card.ChipId);
+            if (chip == null || chip.Stage != DesignStage.Released) return "Choose a released graphics chip.";
+            if (chip.CustomFor != null) return $"The {chip.Name} was made for another customer.";
+            if (!Binning.BinsFor(chip).Any(b => b.Name == card.Bin)) card.Bin = Binning.BinsFor(chip)[0].Name;
+            var st = Analyze(d, s, card, chip);
+            if (!st.Valid) return st.FirstError;
+            if (card.Id == null)
+            {
+                card.Id = s.NewId("card");
+                card.CreatedTick = s.Tick;
+                s.Cards.Add(card);
+                s.Log($"You design the {card.Name}: the {chip.Name} with {st.VramKB:0} KB of video memory on a {st.BusBits}-bit bus.", 0);
+            }
+            return null;
+        }
+
+        public static string Delete(GameState s, string cardId)
+        {
+            var c = Card(s, cardId);
+            if (c == null) return "Unknown card.";
+            s.Cards.Remove(c);
+            s.CardListings.RemoveAll(l => l.CardId == cardId);
+            return null;
+        }
+
+        /// <summary>Puts a card on sale at a price (0 takes it off sale). Cards are built to order from your chip stock.</summary>
+        public static string SetListing(GameData d, GameState s, string cardId, double price)
+        {
+            var c = Card(s, cardId);
+            if (c == null) return "Unknown card.";
+            if (price < 0) return "The price can't be negative.";
+            if (price > 0 && Foundry.FoundryBlock(s) is string blocked) return blocked;
+            if (price > 0 && Subsidiaries.NonCompete(d, s, s.Design(c.ChipId)) is string promised) return promised;
+            var l = s.CardListings.FirstOrDefault(x => x.CardId == cardId);
+            if (price <= 0) { s.CardListings.RemoveAll(x => x.CardId == cardId); return null; }
+            if (l == null) s.CardListings.Add(new CardListing { CardId = cardId, Price = price });
+            else l.Price = price;
+            return null;
+        }
+
+        // ------------------------------------------------------------------ board partners
+
+        public static List<PartnerDef> Partners(GameData d, GameState s) => d.Partners.Where(p => p.From <= s.Year).ToList();
+
+        public static PartnerDeal Deal(GameState s, string partnerId) => s.PartnerDeals.FirstOrDefault(x => x.PartnerId == partnerId && x.Active);
+
+        /// <summary>What a partner would make of your chip at a price: the card it would build, its cost and price, and its margin.</summary>
+        public static PartnerQuote QuotePartner(GameData d, GameState s, string partnerId, string designId, string bin, double chipPrice)
+        {
+            var q = new PartnerQuote();
+            var p = d.Partner(partnerId);
+            var seg = d.Segments.FirstOrDefault(x => x.Cards && x.Active(s.YearF));
+            if (p == null || p.From > s.Year) { q.Problem = "That board maker isn't in business yet."; return q; }
+            if (seg == null) { q.Problem = "There's no graphics card market yet."; return q; }
+            if (Foundry.FoundryBlock(s) is string blocked) { q.Problem = blocked; return q; }
+            var chip = s.Design(designId);
+            if (chip == null || chip.Stage != DesignStage.Released || chip.CustomFor != null) { q.Problem = "Choose a released graphics chip of your own."; return q; }
+            if (Subsidiaries.NonCompete(d, s, chip) is string promised) { q.Problem = promised; return q; }
+            bin ??= Binning.BinsFor(chip)[0].Name;
+            q.Card = Analyze(d, s, Standard(d, s, chip, bin, seg), chip, seg);
+            q.MinMargin = p.MinMargin;
+            q.CardPrice = Market.MarketPrice(s, seg, s.YearF) * p.PriceFactor;
+            double board = q.Card.VramCost + q.Card.BoardCost;
+            q.PartnerCost = chipPrice + board;
+            q.Margin = q.CardPrice > 0 ? (q.CardPrice - q.PartnerCost) / q.CardPrice : 0;
+            q.MaxChipPrice = Math.Max(0, q.CardPrice * (1 - p.MinMargin) - board);
+            if (!Qualifies(seg, q.Card, s.YearF))
+                q.Problem = q.Card.Valid
+                    ? $"{p.Name} can't build a card buyers would take around the {chip.Name}: it needs {seg.NeedAt(s.YearF) * Market.OpenMarketMinShare:0.##} graphics and {seg.VramAt(s.YearF):0} KB of video memory" +
+                      (seg.RequiredAt(s.YearF).Any() ? $" with {Features.List(seg.RequiredAt(s.YearF))}" : "") + "."
+                    : $"{p.Name} can't build a working card around the {chip.Name}: {q.Card.FirstError}";
+            else if (chipPrice <= 0) q.Problem = "Set a price for the chip.";
+            else if (q.Margin < p.MinMargin - 1e-9)
+                q.Problem = $"{p.Name} needs {p.MinMargin:P0} margin on its cards; at {Format.Money(chipPrice)} a chip it would make {q.Margin:P0}. It would sign at {Format.Money(q.MaxChipPrice)} or less.";
+            return q;
+        }
+
+        /// <summary>Signs a board partner to build cards around your chip for <paramref name="months"/>, buying chips from your stock at <paramref name="chipPrice"/>.</summary>
+        public static string SignPartner(GameData d, GameState s, string partnerId, string designId, string bin, double chipPrice, int months = PartnerMonths)
+        {
+            var q = QuotePartner(d, s, partnerId, designId, bin, chipPrice);
+            if (q.Problem != null) return q.Problem;
+            if (months != 12 && months != 24) return "Partner deals run 12 or 24 months.";
+            var old = Deal(s, partnerId);
+            if (old != null) old.Active = false;
+            var chip = s.Design(designId);
+            s.PartnerDeals.Add(new PartnerDeal
+            {
+                Id = s.NewId("deal"),
+                PartnerId = partnerId,
+                DesignId = designId,
+                Bin = bin ?? Binning.BinsFor(chip)[0].Name,
+                ChipPrice = chipPrice,
+                StartMonth = s.MonthIndex,
+                EndMonth = s.MonthIndex + months - 1,
+            });
+            s.Log($"{d.Partner(partnerId).Name} signs up to build cards around the {chip.Name}, buying the chips at {Format.Money(chipPrice)} for {months} months.", 1);
+            return null;
+        }
+
+        public static string EndPartner(GameData d, GameState s, string partnerId)
+        {
+            var deal = Deal(s, partnerId);
+            if (deal == null) return "You have no deal with them.";
+            deal.Active = false;
+            s.Log($"You end the deal with {d.Partner(partnerId)?.Name}.", 0);
+            return null;
+        }
+
+        // ------------------------------------------------------------------ the card market
+
+        class Offer
+        {
+            public string Supplier;
+            public CardListing Listing;
+            public CardDesign Card;
+            public PartnerDeal Deal;
+            public PartnerDef Partner;
+            public RivalState Rival;
+            public RivalProduct Product;
+            public ChipDesign Chip;
+            public string Bin;
+            public CardStats Stats;
+            public double Price;
+            public double Rep;
+            public double Reach = 1;
+            public double Supply;
+            public double Attract;
+        }
+
+        /// <summary>
+        /// A month of a card market's open demand: buyers choose between your own-brand cards, your partners' cards (built
+        /// on your chips), rivals' cards and the rest of the industry, on card performance, price, reputation and reach.
+        /// Returns true if you sold anything.
+        /// </summary>
+        public static bool OpenMarket(GameData d, GameState s, double year, SegmentDef seg, MarketRecord rec)
+        {
+            double demand = rec.OpenDemand;
+            if (demand <= 0) return false;
+            double need = seg.NeedAt(year);
+            var offers = new List<Offer>();
+            foreach (var l in s.CardListings)
+            {
+                var card = Card(s, l.CardId);
+                var chip = card == null ? null : s.Design(card.ChipId);
+                if (chip == null || chip.Stage != DesignStage.Released || l.Price <= 0) continue;
+                var st = Analyze(d, s, card, chip, seg);
+                if (!Qualifies(seg, st, year)) continue;
+                double stock = Market.Stock(s, chip.Id, card.Bin);
+                if (stock <= 0) continue;
+                offers.Add(new Offer { Supplier = Market.Player, Listing = l, Card = card, Chip = chip, Bin = card.Bin, Stats = st, Price = l.Price, Rep = s.RepFactor, Supply = stock });
+            }
+            int month = s.MonthIndex;
+            foreach (var deal in s.PartnerDeals.Where(x => x.Active && x.StartMonth <= month && x.EndMonth >= month))
+            {
+                var p = d.Partner(deal.PartnerId);
+                var chip = s.Design(deal.DesignId);
+                if (p == null || chip == null || chip.Stage != DesignStage.Released) continue;
+                var card = Standard(d, s, chip, deal.Bin, seg);
+                var st = Analyze(d, s, card, chip, seg);
+                if (!Qualifies(seg, st, year)) continue;
+                double stock = Market.Stock(s, chip.Id, deal.Bin);
+                if (stock <= 0) continue;
+                double price = Math.Max(Market.MarketPrice(s, seg, year) * p.PriceFactor, (deal.ChipPrice + st.VramCost + st.BoardCost) * (1 + p.MinMargin));
+                offers.Add(new Offer { Supplier = p.Id, Deal = deal, Partner = p, Card = card, Chip = chip, Bin = deal.Bin, Stats = st, Price = price, Rep = GameState.RepFactorOf(p.Rep), Reach = p.Reach, Supply = stock });
+            }
+            foreach (var r in s.Rivals)
+            {
+                var rp = Rivals.OpenMarketOffer(d, s, r, seg);
+                if (rp == null) continue;
+                string bin = Rivals.BinOf(rp);
+                var st = Analyze(d, s, Standard(d, s, rp.Design, bin, seg), rp.Design, seg);
+                offers.Add(new Offer { Supplier = r.Id, Rival = r, Product = rp, Chip = rp.Design, Bin = bin, Stats = st, Price = Rivals.Price(s, r, rp, seg), Rep = GameState.RepFactorOf(r.Rep), Supply = Math.Max(0, r.Capacity - r.UsedThisMonth) });
+            }
+            if (offers.Count == 0) return false;
+
+            // your cards and your partners' cards draw on the same chip stock: count each stock once
+            double supply = offers.Where(o => o.Rival != null).Sum(o => o.Supply)
+                            + offers.Where(o => o.Rival == null).GroupBy(o => o.Chip.Id + "|" + o.Bin).Sum(g => g.First().Supply);
+            rec.Shortage = Math.Clamp((demand - supply) / demand, 0, 1);
+            double expected = Market.ExpectedPrice(seg, year) * Events.PriceFactor(s, seg.Id) * (1 + Market.ShortagePremium * rec.Shortage);
+            foreach (var o in offers)
+                o.Attract = Market.Attract(o.Stats.Graphics / need, expected / o.Price, seg, o.Rep) * Features.Factor(seg, o.Stats.Features, year) * o.Reach;
+
+            double outside = Math.Pow(Market.OthersRep, Market.ShareExponent);
+            double total = outside + offers.Sum(o => Math.Pow(o.Attract, Market.ShareExponent));
+            bool sold = false;
+            foreach (var o in offers)
+            {
+                double want = demand * Math.Pow(o.Attract, Market.ShareExponent) / total;
+                if (o.Listing != null)
+                {
+                    double got = Market.TakeExact(s, o.Chip.Id, o.Bin, want);
+                    if (got <= 0) continue;
+                    sold = true;
+                    o.Listing.SoldThisMonth += got;
+                    s.Ledger.Book(Accounts.Sales, got * o.Price, Divisions.Graphics);
+                    BuyParts(d, s, o.Card, o.Stats, got);
+                    rec.PlayerUnits += got;
+                    rec.PlayerRevenue += got * o.Price;
+                }
+                else if (o.Deal != null)
+                {
+                    double got = Market.TakeExact(s, o.Chip.Id, o.Bin, want);
+                    if (got <= 0) continue;
+                    sold = true;
+                    o.Deal.UnitsThisMonth += got;
+                    o.Deal.Units += got;
+                    s.Ledger.Book(Accounts.Sales, got * o.Deal.ChipPrice, Divisions.Graphics);
+                    rec.PlayerUnits += got;
+                    rec.PlayerRevenue += got * o.Deal.ChipPrice;
+                }
+                else
+                {
+                    double got = Math.Min(want, o.Supply);
+                    o.Rival.UsedThisMonth += got;
+                    o.Rival.RevenueThisMonth += got * o.Price;
+                    o.Rival.CostThisMonth += got * (Rivals.Cost(s, o.Product) + o.Stats.VramCost + o.Stats.BoardCost);
+                    rec.RivalUnits += got;
+                }
+            }
+            return sold;
+        }
+
+        /// <summary>
+        /// The rest of a card you built: video memory (your own chips from stock at an internal transfer price, booked as a
+        /// sale by the memory division; the rest bought) and the board, power stage, cooler, glue logic and assembly.
+        /// </summary>
+        static void BuyParts(GameData d, GameState s, CardDesign card, CardStats st, double cards)
+        {
+            double chipsNeeded = cards * card.VramChips;
+            double market = Finite(VramPrice(d, s, card.VramDensityK)) / BuyMarkup;
+            double own = 0;
+            if (card.OwnMemory && Subsidiaries.For(s, Divisions.Memory) == null)
+            {
+                var mem = OwnMemoryChip(s, card.VramDensityK);
+                if (mem != null)
+                {
+                    own = Market.TakeWithDownBin(s, mem, Binning.BinsFor(mem)[0].Name, chipsNeeded);
+                    if (own > 0)
+                    {
+                        double transfer = own * market * TransferShare;
+                        s.Ledger.Book(Accounts.Transfers, transfer, Divisions.Memory);
+                        s.Ledger.Book(Accounts.Transfers, -transfer, Divisions.Graphics);
+                    }
+                }
+            }
+            double bought = chipsNeeded - own;
+            double parts = bought * market * BuyMarkup + cards * st.BoardCost;
+            if (parts > 0) s.Ledger.Book(Accounts.CardParts, -parts, Divisions.Graphics);
+        }
+
+        /// <summary>Month end, after the market: listings and deals roll their counters; deals end on time, or early if the chip no longer makes a card buyers want.</summary>
+        public static void MonthEnd(GameData d, GameState s)
+        {
+            foreach (var l in s.CardListings)
+            {
+                l.SoldLastMonth = l.SoldThisMonth;
+                l.SoldThisMonth = 0;
+            }
+            var seg = d.Segments.FirstOrDefault(x => x.Cards);
+            int month = s.MonthIndex;
+            foreach (var deal in s.PartnerDeals.Where(x => x.Active))
+            {
+                deal.LastMonthUnits = deal.UnitsThisMonth;
+                deal.UnitsThisMonth = 0;
+                var p = d.Partner(deal.PartnerId);
+                var chip = s.Design(deal.DesignId);
+                if (month >= deal.EndMonth)
+                {
+                    deal.Active = false;
+                    s.Log($"{p?.Name}'s deal for the {chip?.Name} ends after {Format.Units(deal.Units)} chips.", 0);
+                }
+                else if (chip == null || seg == null || !ChipQualifies(d, s, seg, chip, deal.Bin, s.YearF))
+                {
+                    deal.Active = false;
+                    s.Log($"{p?.Name} drops the {chip?.Name ?? "chip"}: buyers won't take cards built on it any more.", 2);
+                }
+            }
+            s.PartnerDeals.RemoveAll(x => !x.Active && x.EndMonth < month - 24);
+        }
+    }
+}

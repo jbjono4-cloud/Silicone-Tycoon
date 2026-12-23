@@ -77,7 +77,12 @@ namespace SiliconeTycoon.Sim
         public double[][] Need;
         /// <summary>Features buyers in this market look for: missing one costs score; from RequiredFrom it is a must.</summary>
         public List<FeatureWant> Wants = new List<FeatureWant>();
+        /// <summary>A board market (graphics cards): what sells is a card built around a chip, judged on the card (see <see cref="Cards"/>).</summary>
+        public bool Cards;
+        /// <summary>Card markets: video memory buyers expect, KB, as [[year, KB], ...].</summary>
+        public double[][] Vram;
 
+        public double VramAt(double year) => Vram == null ? 0 : Curves.At(Vram, year);
         public bool Active(double year) => year >= From && year < To + 1;
         public IEnumerable<FeatureWant> WantsAt(double year) => Wants.Where(w => year >= w.From);
         public IEnumerable<string> RequiredAt(double year) => Wants.Where(w => w.RequiredFrom > 0 && year >= w.RequiredFrom).Select(w => w.Feature);

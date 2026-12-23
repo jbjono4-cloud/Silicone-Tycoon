@@ -49,6 +49,21 @@ namespace SiliconeTycoon.Sim
                     $"Cash is falling by about {Format.Big(-flow)} a month: about {months:0} months left, counting what the bank would still lend.");
             }
 
+            // ---- graphics cards
+            foreach (var l in s.CardListings)
+            {
+                var card = Cards.Card(s, l.CardId);
+                var chip = card == null ? null : s.Design(card.ChipId);
+                if (chip != null && Market.Stock(s, chip.Id, card.Bin) < 1 && !s.Fabs.Any(f => f.Makes(chip.Id) && f.Producing))
+                    Add(2, "Graphics", $"The {card.Name} is on sale but there are no {chip.Name} chips to build it with, and no fab is making them.");
+            }
+            foreach (var deal in s.PartnerDeals.Where(x => x.Active))
+            {
+                var chip = s.Design(deal.DesignId);
+                if (chip != null && Market.Stock(s, chip.Id, deal.Bin) < 1 && deal.LastMonthUnits <= 0)
+                    Add(2, "Graphics", $"{d.Partner(deal.PartnerId)?.Name} has no {chip.Name} chips to build cards with.");
+            }
+
             // ---- subsidiaries
             foreach (var sub in s.Subsidiaries.Where(x => !x.Failed))
             {
@@ -82,6 +97,8 @@ namespace SiliconeTycoon.Sim
                     }
 
                     if (c.CustomFor != null) continue;   // custom chips go to their client, not to distributors
+                    bool onCards = s.CardListings.Any(l => Cards.Card(s, l.CardId)?.ChipId == c.Id) || s.PartnerDeals.Any(x => x.Active && x.DesignId == c.Id);
+                    if (onCards) continue;   // sold on graphics cards (yours or partners'): see the Graphics tab
                     var bin = Binning.BinsFor(c)[0].Name;
                     var fits = d.Segments.Where(seg => seg.Active(s.YearF) && Market.Qualifies(d, seg, c, bin, s.YearF)).ToList();
                     var listing = s.Listings.FirstOrDefault(l => l.DesignId == c.Id);

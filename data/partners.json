@@ -1,0 +1,6 @@
+[
+  {"Id": "hartwell", "Name": "Hartwell Boards", "Country": "United States", "From": 1981, "Reach": 0.35, "MinMargin": 0.3, "PriceFactor": 1.0, "Rep": 0.25},
+  {"Id": "orchard", "Name": "Orchard Technology", "Country": "United States", "From": 1981, "Reach": 0.25, "MinMargin": 0.25, "PriceFactor": 0.95, "Rep": 0.1},
+  {"Id": "quadrant", "Name": "Quadrant Video", "Country": "United States", "From": 1982, "Reach": 0.2, "MinMargin": 0.28, "PriceFactor": 1.05, "Rep": 0.15},
+  {"Id": "daitong", "Name": "Daitong Electronics", "Country": "Taiwan", "From": 1983, "Reach": 0.3, "MinMargin": 0.18, "PriceFactor": 0.85, "Rep": 0.0}
+]

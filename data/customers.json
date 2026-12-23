@@ -14,5 +14,8 @@
   {"Id": "northfield", "Name": "Northfield Systems", "SegmentId": "dram4k", "Country": "United States", "From": 1974, "Share": 0.2, "CycleMonths": 18, "LeadMonths": 4, "PriceSensitivity": 1.3, "Loyalty": 0.1, "MaxPins": 18},
   {"Id": "vanguard", "Name": "Vanguard Data", "SegmentId": "dram16k", "Country": "United States", "From": 1977, "Share": 0.2, "CycleMonths": 18, "LeadMonths": 4, "PriceSensitivity": 1.3, "Loyalty": 0.1, "MaxPins": 18},
   {"Id": "harmon", "Name": "Harmon Business Machines", "SegmentId": "dram64k", "Country": "United States", "From": 1980, "Share": 0.2, "CycleMonths": 24, "LeadMonths": 4, "PriceSensitivity": 1.2, "Loyalty": 0.15, "MaxPins": 18},
-  {"Id": "sakura", "Name": "Sakura Computer", "SegmentId": "dram256k", "Country": "Japan", "From": 1983, "Share": 0.2, "CycleMonths": 24, "LeadMonths": 4, "PriceSensitivity": 1.2, "Loyalty": 0.1, "MaxPins": 18}
+  {"Id": "sakura", "Name": "Sakura Computer", "SegmentId": "dram256k", "Country": "Japan", "From": 1983, "Share": 0.2, "CycleMonths": 24, "LeadMonths": 4, "PriceSensitivity": 1.2, "Loyalty": 0.1, "MaxPins": 18},
+  {"Id": "telescreen", "Name": "Telescreen Systems", "SegmentId": "display", "Country": "United States", "From": 1974, "Share": 0.2, "CycleMonths": 24, "LeadMonths": 6, "PriceSensitivity": 1.1, "Loyalty": 0.15, "MaxPins": 40},
+  {"Id": "mitaka", "Name": "Mitaka Terminals", "SegmentId": "display", "Country": "Japan", "From": 1977, "Share": 0.15, "CycleMonths": 18, "LeadMonths": 5, "PriceSensitivity": 1.4, "Loyalty": 0.05, "MaxPins": 40},
+  {"Id": "corvane", "Name": "Corvane Workstations", "SegmentId": "display", "Country": "United States", "From": 1982, "Share": 0.1, "CycleMonths": 24, "LeadMonths": 6, "PriceSensitivity": 0.7, "Loyalty": 0.2, "MaxPins": 64, "Needs": [{"Feature": "bitmap", "From": 1982}]}
 ]

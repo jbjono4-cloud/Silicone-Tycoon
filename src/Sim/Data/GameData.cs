@@ -152,6 +152,8 @@ namespace SiliconeTycoon.Sim
         public List<EventDef> Events = new List<EventDef>();
         public List<FoundryDef> Foundries = new List<FoundryDef>();
         public List<ClientDef> Clients = new List<ClientDef>();
+        public List<PartnerDef> Partners = new List<PartnerDef>();
+        public PartnerDef Partner(string id) => Partners.FirstOrDefault(x => x.Id == id);
 
         public FoundryDef Foundry(string id) => Foundries.FirstOrDefault(x => x.Id == id);
         public ClientDef Client(string id) => Clients.FirstOrDefault(x => x.Id == id);
@@ -166,7 +168,7 @@ namespace SiliconeTycoon.Sim
 
         public static GameData FromJson(string nodesJson, string locationsJson, string blocksJson = null, string packagesJson = null,
             string segmentsJson = null, string customersJson = null, string rivalsJson = null, string eventsJson = null,
-            string foundriesJson = null, string clientsJson = null)
+            string foundriesJson = null, string clientsJson = null, string partnersJson = null)
         {
             var d = new GameData
             {
@@ -180,6 +182,7 @@ namespace SiliconeTycoon.Sim
                 Events = eventsJson == null ? new List<EventDef>() : JsonSerializer.Deserialize<List<EventDef>>(eventsJson, SimJson.Data),
                 Foundries = foundriesJson == null ? new List<FoundryDef>() : JsonSerializer.Deserialize<List<FoundryDef>>(foundriesJson, SimJson.Data),
                 Clients = clientsJson == null ? new List<ClientDef>() : JsonSerializer.Deserialize<List<ClientDef>>(clientsJson, SimJson.Data),
+                Partners = partnersJson == null ? new List<PartnerDef>() : JsonSerializer.Deserialize<List<PartnerDef>>(partnersJson, SimJson.Data),
             };
             var problems = d.Validate();
             if (problems.Count > 0) throw new InvalidOperationException("Game data problems:\n" + string.Join("\n", problems));
@@ -192,7 +195,7 @@ namespace SiliconeTycoon.Sim
             string Read(string name) => System.IO.File.ReadAllText(System.IO.Path.Combine(folder, name));
             return FromJson(Read("nodes.json"), Read("locations.json"), Read("blocks.json"), Read("packages.json"),
                 Read("segments.json"), Read("customers.json"), Read("rivals.json"),
-                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"));
+                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"), Optional("partners.json"));
             string Optional(string name) => System.IO.File.Exists(System.IO.Path.Combine(folder, name)) ? Read(name) : null;
         }
 
@@ -230,6 +233,7 @@ namespace SiliconeTycoon.Sim
             foreach (var x in Segments)
             {
                 if (!Curves.Valid(x.Demand) || !Curves.Valid(x.Price) || !Curves.Valid(x.Need)) p.Add($"{x.Id}: Demand, Price and Need must be [[year, value], ...] in year order");
+                if (x.Cards && !Curves.Valid(x.Vram)) p.Add($"{x.Id}: a card market needs Vram [[year, KB], ...]");
                 if (x.OpenShare < 0 || x.OpenShare > 1) p.Add($"{x.Id}: OpenShare must be 0-1");
                 foreach (var w in x.Wants)
                     if (!Sim.Features.Known(w.Feature) || w.Weight < 0 || w.Weight >= 1) p.Add($"{x.Id}: bad wanted feature {w.Feature}");
@@ -269,6 +273,9 @@ namespace SiliconeTycoon.Sim
                 if (x.Kind == ClientKind.Asic && (Segment(x.SegmentId) == null || !Curves.Valid(x.Units))) p.Add($"{x.Id}: an ASIC client needs a SegmentId and Units");
                 if (x.CycleMonths < 6 || x.LeadMonths < 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad cycle, lead time or price factor");
             }
+            foreach (var g in Partners.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate partner id {g.Key}");
+            foreach (var x in Partners)
+                if (x.Reach <= 0 || x.Reach > 1 || x.MinMargin < 0 || x.MinMargin >= 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad reach, margin or price factor");
             foreach (var g in Events.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate event id {g.Key}");
             foreach (var e in Events)
             {

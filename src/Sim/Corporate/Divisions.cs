@@ -6,38 +6,41 @@ namespace SiliconeTycoon.Sim
 {
     /// <summary>
     /// The company's business lines, each with its own profit and loss. A chip belongs to the memory division if it has a
-    /// DRAM array, otherwise to logic; foundry work (other companies' wafers and custom chips) is its own division; what
+    /// DRAM array, to graphics if it has a graphics unit (and so do graphics cards), otherwise to logic; foundry work (other companies' wafers and custom chips) is its own division; what
     /// belongs to no line (head office, interest, process research) is corporate.
     /// </summary>
     public static class Divisions
     {
         public const string Logic = "logic";
         public const string Memory = "memory";
+        public const string Graphics = "graphics";
         public const string FoundryWork = "foundry";
         public const string Corporate = "corporate";
 
-        public static readonly string[] All = { Logic, Memory, FoundryWork, Corporate };
+        public static readonly string[] All = { Logic, Memory, Graphics, FoundryWork, Corporate };
 
         public static string Name(string div) => div switch
         {
             Logic => "Logic chips",
             Memory => "Memory",
+            Graphics => "Graphics",
             FoundryWork => "Foundry services",
             _ => "Corporate",
         };
 
-        /// <summary>The division a chip belongs to: memory if it holds DRAM, else logic.</summary>
+        /// <summary>The division a chip belongs to: memory if it holds DRAM, graphics if it has a graphics unit, else logic.</summary>
         public static string Of(GameData d, ChipDesign c)
         {
             if (c == null) return Corporate;
-            if (c.Stats != null) return c.Stats.DramKbits > 0 ? Memory : Logic;
+            if (c.Stats != null) return c.Stats.DramKbits > 0 ? Memory : c.Stats.GraphicsUnits > 0 ? Graphics : Logic;
             if (d != null && c.Blocks.Any(p => d.Block(p.BlockId)?.Kind == BlockKind.Dram)) return Memory;
+            if (d != null && c.Blocks.Any(p => d.Block(p.BlockId)?.Kind == BlockKind.Graphics)) return Graphics;
             return Logic;
         }
 
         public static string OfDesign(GameData d, GameState s, string designId) => designId == null ? Corporate : Of(d, s.Design(designId));
 
-        public static string OfSegment(SegmentDef seg) => seg?.Metric == Metric.Memory ? Memory : Logic;
+        public static string OfSegment(SegmentDef seg) => seg?.Metric == Metric.Memory ? Memory : seg?.Metric == Metric.Graphics ? Graphics : Logic;
 
         /// <summary>A design team's division: that of the chip it's working on, or logic when it's free.</summary>
         public static string OfTeam(GameData d, GameState s, DesignTeam t) =>

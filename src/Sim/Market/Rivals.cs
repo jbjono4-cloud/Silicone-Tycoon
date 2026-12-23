@@ -103,7 +103,7 @@ namespace SiliconeTycoon.Sim
         {
             if (!Serves(d, s, r, seg)) return null;
             return r.Products
-                .Where(p => Market.Qualifies(d, seg, p.Design, BinOf(p), s.YearF))
+                .Where(p => Market.QualifiesIn(d, s, seg, p.Design, BinOf(p), s.YearF))
                 .OrderByDescending(p => Market.Perf(p.Design, BinOf(p), seg.Metric) / Price(s, r, p, seg))
                 .FirstOrDefault();
         }
@@ -219,7 +219,7 @@ namespace SiliconeTycoon.Sim
                 var seg = d.Segment(segId);
                 if (seg == null || !seg.Active(s.YearF)) continue;
                 var newest = r.Products.Where(p => p.SegmentId == segId).OrderByDescending(p => p.ReleasedTick).FirstOrDefault();
-                bool sells = newest != null && Market.Qualifies(d, seg, newest.Design, BinOf(newest), s.YearF);
+                bool sells = newest != null && Market.QualifiesIn(d, s, seg, newest.Design, BinOf(newest), s.YearF);
                 bool stale = newest == null
                              || newest.Design.NodeId != node.Id
                              || s.Tick - newest.ReleasedTick > ProductAgeYears * Calendar.WeeksPerYear
@@ -231,7 +231,7 @@ namespace SiliconeTycoon.Sim
                 if (c == null) continue;
                 c.Stats = DesignLab.Analyze(d, s, c, ignoreNodeReady: true);
                 // no point replacing a chip with one buyers wouldn't take either
-                if (newest != null && !sells && !Market.Qualifies(d, seg, c, Binning.BinsFor(c)[0].Name, s.YearF)) continue;
+                if (newest != null && !sells && !Market.QualifiesIn(d, s, seg, c, Binning.BinsFor(c)[0].Name, s.YearF)) continue;
                 r.ProductsMade++;
                 c.Id = s.NewId("rchip");
                 int weeks = (int)Math.Ceiling(c.Stats.EngineerMonths / Math.Max(1, def.Engineers) * Calendar.WeeksPerMonth) + LaunchWeeks;

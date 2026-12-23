@@ -86,7 +86,8 @@ namespace SiliconeTycoon.UI
             ReadText("res://data/nodes.json"), ReadText("res://data/locations.json"),
             ReadText("res://data/blocks.json"), ReadText("res://data/packages.json"),
             ReadText("res://data/segments.json"), ReadText("res://data/customers.json"), ReadText("res://data/rivals.json"),
-            ReadText("res://data/events.json"), ReadText("res://data/foundries.json"), ReadText("res://data/clients.json"));
+            ReadText("res://data/events.json"), ReadText("res://data/foundries.json"), ReadText("res://data/clients.json"),
+            ReadText("res://data/partners.json"));
 
         // ================= start menu =================
         void ShowStart()
@@ -219,6 +220,7 @@ namespace SiliconeTycoon.UI
             tabList.Add(new ResearchTab(this));
             tabList.Add(new MarketTab(this));
             tabList.Add(new FoundryTab(this));
+            tabList.Add(new GraphicsTab(this));
             foreach (var t in tabList) tabs.AddChild(t);
             tabs.TabChanged += _ => RefreshCurrent(force: true);
             root.AddChild(tabs);
@@ -378,14 +380,15 @@ namespace SiliconeTycoon.UI
             decisionPopup = null;
         }
 
-        /// <summary>Hides the tabs a company type doesn't use: Research for fabless, Market for a foundry.</summary>
+        /// <summary>Hides the tabs a company type doesn't use (Research for fabless, Market and Graphics for a foundry), and Graphics until PC cards are near.</summary>
         void UpdateTabs()
         {
             if (tabs == null || S == null) return;
             for (int i = 0; i < tabList.Count; i++)
             {
                 string name = tabList[i].Name;
-                bool hide = (S.StartType == StartType.Fabless && name == "Research") || (S.StartType == StartType.Foundry && name == "Market");
+                bool hide = (S.StartType == StartType.Fabless && name == "Research") || (S.StartType == StartType.Foundry && (name == "Market" || name == "Graphics"))
+                            || (name == "Graphics" && S.Cards.Count == 0 && !D.Segments.Any(x => x.Cards && S.Year >= x.From - 1));
                 if (hide && tabs.CurrentTab == i) tabs.CurrentTab = 0;
                 tabs.SetTabHidden(i, hide);
             }

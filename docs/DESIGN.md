@@ -38,8 +38,8 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 8 | Foundry and fabless: company types, wafer supply, foundry clients, custom chips, selling fabs, switching model | Done |
 | 9 | DRAM line: density markets, DRAM cell arrays, memory rivals, price cycles | Done |
 | 10 | Divisions and spin-offs: profit and loss by division, memory spin-off as a subsidiary with its own books, stake, dividends, non-compete | Done |
-| 11 | Graphics line: graphics chips and boards, board partners and own-brand cards | Next |
-| 12 | 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash, new rivals, the pure-play foundry | |
+| 11 | Graphics line: display controllers, PC graphics cards with board design (video memory, bus, power stage, cooling, slot), board partners and own-brand cards | Done |
+| 12 | 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash, new rivals, the pure-play foundry | Next |
 | 13 | Packaging through the eras: PGA/QFP, BGA/flip chip, multi-chip modules, stacking | |
 | 14 | Starts: pre-existing companies, era scenarios | |
 | 15 | Licensing and patents | |

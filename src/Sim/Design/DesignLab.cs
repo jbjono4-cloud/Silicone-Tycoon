@@ -436,8 +436,8 @@ namespace SiliconeTycoon.Sim
         public static ChipDesign PlanForSegment(GameData d, GameState s, string nodeId, Metric metric, string name, out string why,
             bool ignoreNodeReady = false, double maxPowerW = double.PositiveInfinity)
         {
-            var seg = d.Segments.Where(x => x.Metric == metric && x.Active(s.YearF)).OrderByDescending(x => x.DemandAt(s.YearF)).FirstOrDefault()
-                      ?? d.Segments.FirstOrDefault(x => x.Metric == metric);
+            var seg = d.Segments.Where(x => x.Metric == metric && !x.Cards && x.Active(s.YearF)).OrderByDescending(x => x.DemandAt(s.YearF)).FirstOrDefault()
+                      ?? d.Segments.FirstOrDefault(x => x.Metric == metric && !x.Cards);
             var spec = seg != null ? ChipSpec.ForSegment(seg, s.YearF) : new ChipSpec { Metric = metric };
             spec.MaxPowerW = maxPowerW;
             return PlanForSpec(d, s, nodeId, spec, name, out why, ignoreNodeReady);

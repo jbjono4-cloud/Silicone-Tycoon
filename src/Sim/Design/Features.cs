@@ -35,6 +35,9 @@ namespace SiliconeTycoon.Sim
             ["fpu"] = "floating point",
             ["mmu"] = "memory management",
             ["dram-if"] = "DRAM interface",
+            ["text"] = "text display",
+            ["bitmap"] = "bitmap graphics",
+            ["line-draw"] = "hardware line drawing",
         };
 
         public static bool Known(string id) => id != null && names.ContainsKey(id);

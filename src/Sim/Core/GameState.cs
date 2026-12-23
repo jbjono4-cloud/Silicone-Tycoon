@@ -85,6 +85,11 @@ namespace SiliconeTycoon.Sim
         /// <summary>Divisions spun off as companies of their own (see <see cref="Sim.Subsidiaries"/>).</summary>
         public List<Subsidiary> Subsidiaries = new List<Subsidiary>();
 
+        /// <summary>Graphics cards of your design, their price list and board partner deals (see <see cref="Sim.Cards"/>).</summary>
+        public List<CardDesign> Cards = new List<CardDesign>();
+        public List<CardListing> CardListings = new List<CardListing>();
+        public List<PartnerDeal> PartnerDeals = new List<PartnerDeal>();
+
         [JsonIgnore] public double Cash => Ledger.Cash;
         [JsonIgnore] public int Year => Calendar.YearOf(Tick);
         [JsonIgnore] public double YearF => Calendar.YearF(Tick);
