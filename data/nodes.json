@@ -54,5 +54,45 @@
     "D0Launch": 5, "D0Mature": 1.0, "LearningMonths": 18,
     "FabCostPer1000": 21000000, "BuildMonths": 20, "RampMonths": 14,
     "ResearchCost": 7500000, "ResearchMonths": 26, "SlipRisk": 0.3
+  },
+  {
+    "Id": "n1um", "Name": "1 µm", "FeatureNm": 1000, "Year": 1987, "Requires": "n1_5um",
+    "LogicDensity": 4800, "SramDensity": 11000, "MaxClockMHz": 25.0, "Voltage": 5,
+    "WaferMm": 150, "WaferCost": 240, "MaskSetCost": 60000, "CycleWeeks": 9,
+    "D0Launch": 4.5, "D0Mature": 0.9, "LearningMonths": 18,
+    "FabCostPer1000": 30000000, "BuildMonths": 20, "RampMonths": 14,
+    "ResearchCost": 11000000, "ResearchMonths": 28, "SlipRisk": 0.3
+  },
+  {
+    "Id": "n0_8um", "Name": "0.8 µm", "FeatureNm": 800, "Year": 1989, "Requires": "n1um",
+    "LogicDensity": 7500, "SramDensity": 18000, "MaxClockMHz": 40.0, "Voltage": 5,
+    "WaferMm": 150, "WaferCost": 300, "MaskSetCost": 90000, "CycleWeeks": 10,
+    "D0Launch": 4.0, "D0Mature": 0.8, "LearningMonths": 18,
+    "FabCostPer1000": 42000000, "BuildMonths": 22, "RampMonths": 15,
+    "ResearchCost": 16000000, "ResearchMonths": 28, "SlipRisk": 0.3
+  },
+  {
+    "Id": "n0_6um", "Name": "0.6 µm", "FeatureNm": 600, "Year": 1991, "Requires": "n0_8um",
+    "LogicDensity": 13000, "SramDensity": 32000, "MaxClockMHz": 66.0, "Voltage": 5,
+    "WaferMm": 200, "WaferCost": 380, "MaskSetCost": 130000, "CycleWeeks": 10,
+    "D0Launch": 3.5, "D0Mature": 0.7, "LearningMonths": 20,
+    "FabCostPer1000": 60000000, "BuildMonths": 22, "RampMonths": 15,
+    "ResearchCost": 24000000, "ResearchMonths": 30, "SlipRisk": 0.3
+  },
+  {
+    "Id": "n0_5um", "Name": "0.5 µm", "FeatureNm": 500, "Year": 1993, "Requires": "n0_6um",
+    "LogicDensity": 20000, "SramDensity": 50000, "MaxClockMHz": 100.0, "Voltage": 3.3,
+    "WaferMm": 200, "WaferCost": 450, "MaskSetCost": 180000, "CycleWeeks": 11,
+    "D0Launch": 3.0, "D0Mature": 0.6, "LearningMonths": 20,
+    "FabCostPer1000": 85000000, "BuildMonths": 24, "RampMonths": 16,
+    "ResearchCost": 35000000, "ResearchMonths": 30, "SlipRisk": 0.35
+  },
+  {
+    "Id": "n0_35um", "Name": "0.35 µm", "FeatureNm": 350, "Year": 1995, "Requires": "n0_5um",
+    "LogicDensity": 40000, "SramDensity": 100000, "MaxClockMHz": 166.0, "Voltage": 3.3,
+    "WaferMm": 200, "WaferCost": 550, "MaskSetCost": 250000, "CycleWeeks": 12,
+    "D0Launch": 2.5, "D0Mature": 0.5, "LearningMonths": 22,
+    "FabCostPer1000": 120000000, "BuildMonths": 24, "RampMonths": 16,
+    "ResearchCost": 50000000, "ResearchMonths": 32, "SlipRisk": 0.35
   }
 ]

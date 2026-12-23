@@ -42,8 +42,11 @@ namespace SiliconeTycoon.Sim
         /// <summary>Extra engineering per unit of timing-closure effort.</summary>
         public const double TimingCost = 1.5;
 
+        /// <summary>SRAM and DRAM arrays are the same cell over and over: a transistor of them takes this share of a logic transistor's design effort.</summary>
+        public const double ArrayEffort = 0.1;
+
         public static double BaseEngineerMonths(ChipDesign c, DesignStats st, double year) =>
-            st.Transistors * (1 + c.Verification) * (1 + TimingCost * Math.Clamp(c.TimingEffort, 0, DesignLab.MaxTimingEffort)) / Productivity(year);
+            (st.LogicTransistors + ArrayEffort * st.SramTransistors) * (1 + c.Verification) * (1 + TimingCost * Math.Clamp(c.TimingEffort, 0, DesignLab.MaxTimingEffort)) / Productivity(year);
 
         public static double EngineerMonths(ChipDesign c, DesignStats st, double year) =>
             BaseEngineerMonths(c, st, year) * (c.UseDesignHouse ? 1 - DesignHouseShare : 1);

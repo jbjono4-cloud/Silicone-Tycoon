@@ -39,8 +39,8 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 9 | DRAM line: density markets, DRAM cell arrays, memory rivals, price cycles | Done |
 | 10 | Divisions and spin-offs: profit and loss by division, memory spin-off as a subsidiary with its own books, stake, dividends, non-compete | Done |
 | 11 | Graphics line: display controllers, PC graphics cards with board design (video memory, bus, power stage, cooling, slot), board partners and own-brand cards | Done |
-| 12 | 1985–1995: CMOS and sub-micron nodes, PCs and workstations, flash, new rivals, the pure-play foundry | Next |
-| 13 | Packaging through the eras: PGA/QFP, BGA/flip chip, multi-chip modules, stacking | |
+| 12 | 1985–1995: sub-micron nodes, PCs and workstations, new DRAM generations and flash, late-entering rivals, the pure-play foundry, the DRAM trade deal | Done |
+| 13 | Packaging through the eras: PGA/QFP, BGA/flip chip, multi-chip modules, stacking | Next |
 | 14 | Starts: pre-existing companies, era scenarios | |
 | 15 | Licensing and patents | |
 | 16 | Stock market: IPO, shares, takeovers, merging subsidiaries back | |

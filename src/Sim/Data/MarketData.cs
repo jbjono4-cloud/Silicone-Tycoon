@@ -125,6 +125,8 @@ namespace SiliconeTycoon.Sim
         public string Id;
         public string Name;
         public string Country;
+        /// <summary>Year it enters the industry (it appears in games started earlier when that year comes).</summary>
+        public int From = 1970;
         /// <summary>Years behind the historical node schedule.</summary>
         public double NodeLagYears;
         /// <summary>Normal price as a share of the segment's going price. Below 1 = undercuts the market.</summary>

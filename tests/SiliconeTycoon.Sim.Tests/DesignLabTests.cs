@@ -175,6 +175,8 @@ namespace SiliconeTycoon.Sim.Tests
         [InlineData(1976)]
         [InlineData(1980)]
         [InlineData(1985)]
+        [InlineData(1990)]
+        [InlineData(1995)]
         public void EveryMarketHasAChipOnEveryCurrentNode(int year)
         {
             var s = Simulation.NewGame(D, new NewGameOptions { EventRate = 0, StartYear = year });

@@ -29,6 +29,9 @@ namespace SiliconeTycoon.Sim
 
         public static RivalState Get(GameState s, string id) => s.Rivals.FirstOrDefault(r => r.Id == id);
 
+        /// <summary>Rivals' design teams grow with the industry from 1980: 2.5 times the size by 1990, 3.25 by 1995.</summary>
+        public static double TeamGrowth(double year) => year <= 1980 ? 1 : 1 + 0.15 * (year - 1980);
+
         public static RivalProduct Product(GameState s, string rivalId, string designId) =>
             Get(s, rivalId)?.Products.FirstOrDefault(p => p.Design.Id == designId);
 
@@ -56,7 +59,7 @@ namespace SiliconeTycoon.Sim
 
         public static void Init(GameData d, GameState s)
         {
-            foreach (var def in d.Rivals) Add(d, s, def);
+            foreach (var def in d.Rivals.Where(x => x.From <= s.Year)) Add(d, s, def);
         }
 
         /// <summary>Brings a rival into the game (at the start, or later for one an older save doesn't have yet).</summary>
@@ -144,7 +147,11 @@ namespace SiliconeTycoon.Sim
 
         public static void MonthEnd(GameData d, GameState s)
         {
-            foreach (var def in d.Rivals.Where(x => !s.Rivals.Any(r => r.Id == x.Id)).ToList()) Add(d, s, def);
+            foreach (var def in d.Rivals.Where(x => x.From <= s.Year && !s.Rivals.Any(r => r.Id == x.Id)).ToList())
+            {
+                Add(d, s, def);
+                if (s.Year > Calendar.YearOf(s.StartTick)) s.Log($"{def.Name} ({def.Country}) enters the industry.", 2);
+            }
             foreach (var r in s.Rivals)
             {
                 var def = Def(d, s, r.Id);
@@ -234,7 +241,7 @@ namespace SiliconeTycoon.Sim
                 if (newest != null && !sells && !Market.QualifiesIn(d, s, seg, c, Binning.BinsFor(c)[0].Name, s.YearF)) continue;
                 r.ProductsMade++;
                 c.Id = s.NewId("rchip");
-                int weeks = (int)Math.Ceiling(c.Stats.EngineerMonths / Math.Max(1, def.Engineers) * Calendar.WeeksPerMonth) + LaunchWeeks;
+                int weeks = (int)Math.Ceiling(c.Stats.EngineerMonths / Math.Max(1, def.Engineers * TeamGrowth(s.YearF)) * Calendar.WeeksPerMonth) + LaunchWeeks;
                 r.Project = new RivalProject { SegmentId = segId, Design = c, WeeksLeft = weeks };
                 return;
             }

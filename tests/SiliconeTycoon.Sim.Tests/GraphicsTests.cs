@@ -108,7 +108,7 @@ namespace SiliconeTycoon.Sim.Tests
 
             card.VramChips = 8;
             card.Bus = HostBus.Isa16;
-            Assert.Contains(Cards.Analyze(D, s, card, chip, CardSeg).Errors, e => e.Contains("16-bit slot"));
+            Assert.Contains(Cards.Analyze(D, s, card, chip, CardSeg).Errors, e => e.Contains("16-bit ISA slot"));
             card.Bus = HostBus.Isa8;
 
             card.Cooler = Cooler.None;

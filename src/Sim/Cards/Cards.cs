@@ -6,8 +6,9 @@ namespace SiliconeTycoon.Sim
 {
     public enum BoardSize { Half, Full }
     public enum PowerStage { Linear, Switching }
-    public enum Cooler { None, Heatsink }
-    public enum HostBus { Isa8, Isa16 }
+    public enum Cooler { None, Heatsink, Fan }
+    /// <summary>The slot a card plugs into: ISA (8- then 16-bit), the VESA local bus, then PCI.</summary>
+    public enum HostBus { Isa8, Isa16, Vlb, Pci }
 
     /// <summary>A board maker that builds and sells cards around other companies' graphics chips (partners.json).</summary>
     public class PartnerDef
@@ -26,9 +27,9 @@ namespace SiliconeTycoon.Sim
     }
 
     /// <summary>
-    /// A graphics card of your own design: one of your graphics chips on a board with video memory (DRAM chips, one data
-    /// bit each, so their number sets the memory bus width up to what the chip can drive), a power stage, a cooler and a
-    /// host bus connector.
+    /// A graphics card of your own design: one of your graphics chips on a board with video memory (DRAM chips: each gives
+    /// the bus as many data bits as it is wide, one for the early densities, more for later ones, up to what the chip can
+    /// drive), a power stage, a cooler and a host bus connector.
     /// </summary>
     public class CardDesign
     {
@@ -57,7 +58,7 @@ namespace SiliconeTycoon.Sim
         public List<string> Errors = new List<string>();
         public List<string> Warnings = new List<string>();
         public double VramKB;
-        /// <summary>Data bits the board's video memory delivers per cycle: one per DRAM chip, up to the chip's memory bus.</summary>
+        /// <summary>Data bits the board's video memory delivers per cycle: each DRAM chip's width, up to the chip's memory bus.</summary>
         public int BusBits;
         public int ChipBusBits;
         public double BandwidthMBs;
@@ -130,6 +131,9 @@ namespace SiliconeTycoon.Sim
         public const int Isa8Year = 1981;
         public const int Isa16Year = 1984;
         public const int SwitchingYear = 1980;
+        public const int VlbYear = 1992;
+        public const int PciYear = 1993;
+        public const int FanYear = 1990;
         /// <summary>Glue logic, video DAC, connectors and crystal: watts and parts.</summary>
         public const double GlueW = 2.0;
         public const int GluePackages = 14;
@@ -137,7 +141,7 @@ namespace SiliconeTycoon.Sim
         public const double AssemblyCost = 4;
         public const double AssemblyPerPackage = 0.1;
         /// <summary>Bandwidth a unit of chip graphics performance can use, MB/s.</summary>
-        public const double MBsPerGraphics = 1.0;
+        public const double MBsPerGraphics = 0.25;
         /// <summary>How much better a card does with more video memory than buyers expect (per doubling), capped.</summary>
         public const double VramBonusPerDoubling = 0.12;
         public const double VramBonusCap = 1.4;
@@ -146,27 +150,36 @@ namespace SiliconeTycoon.Sim
         /// <summary>Buying memory chips costs a little over the market price.</summary>
         public const double BuyMarkup = 1.05;
         public const int PartnerMonths = 12;
-        /// <summary>Most a card's chip should burn: what a heatsink sheds, less a margin. Design briefs for card chips use it.</summary>
-        public const double ChipPowerBudget = 3.5;
+        /// <summary>Most a card's chip should burn: what the best cooler of the year sheds, less a margin. Design briefs for card chips use it.</summary>
+        public static double ChipPowerBudget(double year) => (year >= FanYear ? CoolerLimit(Cooler.Fan) : CoolerLimit(Cooler.Heatsink)) * 0.85;
 
-        public static readonly int[] Densities = { 1, 4, 16, 64, 256 };
+        public static readonly int[] Densities = { 1, 4, 16, 64, 256, 1024, 4096, 16384 };
 
-        public static double SlotLimit(HostBus b) => b == HostBus.Isa16 ? 15 : 10;
+        public static double SlotLimit(HostBus b) => b switch { HostBus.Isa16 => 15, HostBus.Vlb => 20, HostBus.Pci => 25, _ => 10 };
+        public static int SlotYear(HostBus b) => b switch { HostBus.Isa16 => Isa16Year, HostBus.Vlb => VlbYear, HostBus.Pci => PciYear, _ => Isa8Year };
+        public static string SlotName(HostBus b) => b switch { HostBus.Isa16 => "16-bit ISA", HostBus.Vlb => "VESA local bus", HostBus.Pci => "PCI", _ => "8-bit ISA" };
+        /// <summary>The newest slot available in a year.</summary>
+        public static HostBus NewestSlot(double year) => year >= PciYear ? HostBus.Pci : year >= VlbYear ? HostBus.Vlb : year >= Isa16Year ? HostBus.Isa16 : HostBus.Isa8;
         public static double StageLimit(PowerStage p) => p == PowerStage.Switching ? 25 : 10;
         public static double StageEfficiency(PowerStage p) => p == PowerStage.Switching ? 0.82 : 0.6;
         public static double StageCost(PowerStage p) => p == PowerStage.Switching ? 4 : 1.5;
-        public static double CoolerLimit(Cooler c) => c == Cooler.Heatsink ? 4 : 1.5;
-        public static double CoolerCost(Cooler c) => c == Cooler.Heatsink ? 1 : 0;
+        public static double CoolerLimit(Cooler c) => c switch { Cooler.Heatsink => 4, Cooler.Fan => 10, _ => 1.5 };
+        public static double CoolerCost(Cooler c) => c switch { Cooler.Heatsink => 1, Cooler.Fan => 3, _ => 0 };
+        public static double CoolerW(Cooler c) => c == Cooler.Fan ? 1 : 0;
         public static double PcbCost(BoardSize size, int layers) => (size == BoardSize.Full ? 7 : 4) * (layers >= 4 ? 1.8 : 1);
         public static int MaxVram(BoardSize size, int layers) => (size == BoardSize.Full ? 48 : 24) * (layers >= 4 ? 3 : 2) / 2;
 
         /// <summary>Cycles a second a DRAM of this density manages in a video memory, MHz.</summary>
-        public static double DramMHz(int densityK) => densityK switch { 1 => 2.0, 4 => 2.5, 16 => 3.0, 64 => 3.5, _ => 4.0 };
+        public static double DramMHz(int densityK) => densityK switch { 1 => 2.0, 4 => 2.5, 16 => 3.0, 64 => 3.5, 256 => 4.0, 1024 => 10, 4096 => 20, _ => 40 };
         /// <summary>Watts a DRAM chip of this density draws while being read for the screen.</summary>
-        public static double DramW(int densityK) => densityK switch { 1 => 0.4, 4 => 0.35, 16 => 0.3, 64 => 0.25, _ => 0.3 };
+        public static double DramW(int densityK) => densityK switch { 1 => 0.4, 4 => 0.35, 16 => 0.3, 64 => 0.25, 256 => 0.3, 1024 => 0.4, 4096 => 0.4, _ => 0.5 };
+        /// <summary>Data bits a DRAM chip of this density delivers at once: one for the early parts, then ×4, ×8 and ×16 organisations.</summary>
+        public static int DramWidth(int densityK) => densityK switch { <= 64 => 1, 256 => 4, 1024 => 4, 4096 => 8, _ => 16 };
 
         public static SegmentDef DensitySegment(GameData d, int densityK) =>
-            d.Segments.FirstOrDefault(x => x.Metric == Metric.Memory && x.Need != null && Math.Abs(x.NeedAt(x.From) - densityK) < 1e-6);
+            d.Segments.FirstOrDefault(x => x.Metric == Metric.Memory && !IsFlash(x) && x.Need != null && Math.Abs(x.NeedAt(x.From) - densityK) < 1e-6);
+
+        static bool IsFlash(SegmentDef seg) => seg.Wants.Any(w => w.Feature == "flash");
 
         /// <summary>Memory densities you can put on a card this year: on sale now, or still made in volume.</summary>
         public static List<int> DensitiesAt(GameData d, double year) =>
@@ -181,7 +194,8 @@ namespace SiliconeTycoon.Sim
 
         /// <summary>Your released memory chip of a density with the most stock, if any.</summary>
         public static ChipDesign OwnMemoryChip(GameState s, int densityK) =>
-            s.Designs.Where(c => c.Stage == DesignStage.Released && c.CustomFor == null && c.Stats != null && Math.Abs(c.Stats.DramKbits - densityK) < 1e-6)
+            s.Designs.Where(c => c.Stage == DesignStage.Released && c.CustomFor == null && c.Stats != null && Math.Abs(c.Stats.DramKbits - densityK) < 1e-6
+                                 && !c.Stats.Features.Contains("flash"))
                      .OrderByDescending(c => s.Inventory.Where(x => x.DesignId == c.Id).Sum(x => x.Units)).FirstOrDefault();
 
         public static CardDesign Card(GameState s, string id) => s.Cards.FirstOrDefault(c => c.Id == id);
@@ -199,14 +213,16 @@ namespace SiliconeTycoon.Sim
             if (chip.Stats.GraphicsUnits <= 0) st.Errors.Add($"The {chip.Name} has no graphics unit.");
             if (card.VramChips < 1) st.Errors.Add("A card needs video memory.");
             if (!DensitiesAt(d, year).Contains(card.VramDensityK)) st.Errors.Add($"{card.VramDensityK}K memory chips aren't available in {s.Year}.");
-            if (card.Bus == HostBus.Isa16 && year < Isa16Year) st.Errors.Add($"The 16-bit slot arrives in {Isa16Year}.");
+            if (year < SlotYear(card.Bus)) st.Errors.Add($"The {SlotName(card.Bus)} slot arrives in {SlotYear(card.Bus)}.");
+            if (card.Cooler == Cooler.Fan && year < FanYear) st.Errors.Add($"Fans small enough for a card arrive in {FanYear}.");
             if (card.Power == PowerStage.Switching && year < SwitchingYear) st.Errors.Add($"Switching regulators small enough for a card arrive in {SwitchingYear}.");
             if (card.Layers != 2 && card.Layers != 4) st.Errors.Add("Boards have 2 or 4 layers.");
 
             st.ChipBusBits = (int)Math.Round(chip.Blocks.Select(p => (b: d.Block(p.BlockId), p)).Where(x => x.b?.Kind == BlockKind.MemoryInterface)
                                                   .Sum(x => DesignLab.Eff(x.b, x.p).BytesPerClock) * 8);
             if (st.ChipBusBits <= 0) st.Errors.Add($"The {chip.Name} has no memory interface to drive video memory.");
-            st.BusBits = Math.Min(Math.Max(0, card.VramChips), st.ChipBusBits);
+            int width = DramWidth(card.VramDensityK);
+            st.BusBits = Math.Min(Math.Max(0, card.VramChips) * width, st.ChipBusBits);
             st.VramKB = Math.Max(0, card.VramChips) * card.VramDensityK / 8.0;
             st.BandwidthMBs = st.BusBits / 8.0 * DramMHz(card.VramDensityK);
             st.ChipGraphics = Market.Perf(chip, bin, Metric.Graphics);
@@ -217,10 +233,10 @@ namespace SiliconeTycoon.Sim
             st.Graphics = st.ChipGraphics * bwFactor * vramFactor;
             if (bwFactor < 0.95 && st.ChipBusBits > 0)
                 st.Warnings.Add(st.BusBits < st.ChipBusBits
-                    ? $"Video memory holds the chip back to {bwFactor:P0}: {card.VramChips} chips give a {st.BusBits}-bit bus; the chip can drive {st.ChipBusBits} bits."
+                    ? $"Video memory holds the chip back to {bwFactor:P0}: {card.VramChips} ×{width} chips give a {st.BusBits}-bit bus; the chip can drive {st.ChipBusBits} bits."
                     : $"Video memory holds the chip back to {bwFactor:P0}: even a {st.BusBits}-bit bus of {card.VramDensityK}K chips gives only {st.BandwidthMBs:0.#} of the {st.NeededMBs:0.#} MB/s it could use.");
-            if (card.VramChips > st.ChipBusBits && st.ChipBusBits > 0)
-                st.Warnings.Add($"{card.VramChips - st.ChipBusBits} chips beyond the {st.ChipBusBits}-bit bus add capacity, not speed.");
+            if (card.VramChips * width > st.ChipBusBits && st.ChipBusBits > 0)
+                st.Warnings.Add($"{card.VramChips - (st.ChipBusBits + width - 1) / width} chips beyond the {st.ChipBusBits}-bit bus add capacity, not speed.");
             if (minVram > 0 && st.VramKB < minVram)
                 st.Warnings.Add($"Buyers expect at least {minVram:0} KB of video memory this year; this card has {st.VramKB:0.#} KB.");
 
@@ -230,14 +246,14 @@ namespace SiliconeTycoon.Sim
                 st.Errors.Add($"A {(card.Size == BoardSize.Full ? "full" : "half")}-length {card.Layers}-layer board has room to route {st.MaxVramChips} memory chips; this one has {card.VramChips}.");
 
             st.ChipW = Market.Power(chip, bin);
-            st.PowerW = st.ChipW + card.VramChips * DramW(card.VramDensityK) + GlueW;
+            st.PowerW = st.ChipW + card.VramChips * DramW(card.VramDensityK) + GlueW + CoolerW(card.Cooler);
             st.SlotW = st.PowerW / StageEfficiency(card.Power);
             st.SlotLimitW = SlotLimit(card.Bus);
             if (st.PowerW > StageLimit(card.Power)) st.Errors.Add($"The card needs {st.PowerW:0.#} W; a {(card.Power == PowerStage.Linear ? "linear" : "switching")} stage delivers {StageLimit(card.Power):0} W.");
-            if (st.SlotW > st.SlotLimitW) st.Errors.Add($"It draws {st.SlotW:0.#} W from the slot (after the power stage's losses); the {(card.Bus == HostBus.Isa16 ? "16" : "8")}-bit slot gives {st.SlotLimitW:0} W.");
+            if (st.SlotW > st.SlotLimitW) st.Errors.Add($"It draws {st.SlotW:0.#} W from the slot (after the power stage's losses); the {SlotName(card.Bus)} slot gives {st.SlotLimitW:0} W.");
             else if (st.SlotW > st.SlotLimitW * 0.85) st.Warnings.Add($"{st.SlotW:0.#} W is close to the slot's {st.SlotLimitW:0} W.");
             if (st.ChipW > CoolerLimit(card.Cooler))
-                st.Errors.Add($"The {chip.Name} burns {st.ChipW:0.##} W; {(card.Cooler == Cooler.None ? "bare, it can shed" : "a heatsink sheds")} {CoolerLimit(card.Cooler):0.#} W.");
+                st.Errors.Add($"The {chip.Name} burns {st.ChipW:0.##} W; {(card.Cooler == Cooler.None ? "bare, it can shed" : card.Cooler == Cooler.Fan ? "a fan sheds" : "a heatsink sheds")} {CoolerLimit(card.Cooler):0.#} W.");
 
             double infl = s.Inflation;
             st.ChipCost = Finite(chip.Stats.CostPerGoodDie);
@@ -263,7 +279,7 @@ namespace SiliconeTycoon.Sim
         public static CardDesign Standard(GameData d, GameState s, ChipDesign chip, string bin, SegmentDef seg)
         {
             double year = s.YearF;
-            var card = new CardDesign { ChipId = chip?.Id, Bin = bin, OwnMemory = false, Bus = year >= Isa16Year ? HostBus.Isa16 : HostBus.Isa8 };
+            var card = new CardDesign { ChipId = chip?.Id, Bin = bin, OwnMemory = false, Bus = NewestSlot(year) };
             if (chip?.Stats == null) return card;
             int busBits = (int)Math.Round(chip.Blocks.Select(p => (b: d.Block(p.BlockId), p)).Where(x => x.b?.Kind == BlockKind.MemoryInterface)
                                               .Sum(x => DesignLab.Eff(x.b, x.p).BytesPerClock) * 8);
@@ -271,15 +287,17 @@ namespace SiliconeTycoon.Sim
             double best = double.PositiveInfinity;
             foreach (int k in DensitiesAt(d, year))
             {
-                int n = Math.Max(Math.Max(1, busBits), (int)Math.Ceiling(minKB * 8 / k));
+                int w = DramWidth(k);
+                int n = Math.Max(Math.Max(1, (busBits + w - 1) / w), (int)Math.Ceiling(minKB * 8 / k));
                 double cost = n * VramPrice(d, s, k);
                 if (cost < best) { best = cost; card.VramDensityK = k; card.VramChips = n; }
             }
             double chipW = Market.Power(chip, bin);
-            card.Cooler = chipW > CoolerLimit(Cooler.None) ? Cooler.Heatsink : Cooler.None;
+            card.Cooler = chipW <= CoolerLimit(Cooler.None) ? Cooler.None
+                        : chipW <= CoolerLimit(Cooler.Heatsink) || year < FanYear ? Cooler.Heatsink : Cooler.Fan;
             card.Size = card.VramChips > MaxVram(BoardSize.Half, 2) ? BoardSize.Full : BoardSize.Half;
             card.Layers = card.VramChips > MaxVram(card.Size, 2) ? 4 : 2;
-            double watts = chipW + card.VramChips * DramW(card.VramDensityK) + GlueW;
+            double watts = chipW + card.VramChips * DramW(card.VramDensityK) + GlueW + CoolerW(card.Cooler);
             card.Power = watts > StageLimit(PowerStage.Linear) * 0.9 || watts / StageEfficiency(PowerStage.Linear) > SlotLimit(card.Bus) * 0.9
                 ? (year >= SwitchingYear ? PowerStage.Switching : PowerStage.Linear) : PowerStage.Linear;
             return card;

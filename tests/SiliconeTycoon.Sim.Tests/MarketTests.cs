@@ -32,9 +32,9 @@ namespace SiliconeTycoon.Sim.Tests
         [Fact]
         public void MarketDataLoads()
         {
-            Assert.Equal(10, D.Segments.Count);   // 3 logic markets + 5 DRAM densities + display controllers + graphics cards
+            Assert.Equal(19, D.Segments.Count);   // embedded, home, consoles, display, cards, PCs, workstations + 8 DRAM and 4 flash densities
             Assert.True(D.Customers.Count >= 8);
-            Assert.Equal(5, D.Rivals.Count);    // 2 logic + 2 memory makers + a graphics specialist
+            Assert.Equal(8, D.Rivals.Count);    // 2 logic, 3 memory, graphics, PC second source, RISC
             Assert.Empty(D.Validate());
         }
 
@@ -43,7 +43,7 @@ namespace SiliconeTycoon.Sim.Tests
         {
             var s = TestData.NewGame();
             Assert.Equal(D.Customers.Count, s.Customers.Count);
-            Assert.Equal(D.Rivals.Count, s.Rivals.Count);
+            Assert.Equal(D.Rivals.Count(r => r.From <= s.Year), s.Rivals.Count);   // later entrants arrive in their year
             Assert.All(s.Rivals, r => Assert.Contains("n10um", r.NodesReady));
         }
 

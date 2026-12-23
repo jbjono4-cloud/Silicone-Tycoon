@@ -23,8 +23,8 @@ namespace SiliconeTycoon.UI
 
         static readonly string[] SizeNames = { "Half length", "Full length" };
         static readonly string[] StageNames = { "Linear regulator", "Switching regulator" };
-        static readonly string[] CoolerNames = { "No heatsink", "Heatsink" };
-        static readonly string[] BusNames = { "8-bit slot", "16-bit slot" };
+        static readonly string[] CoolerNames = { "No heatsink", "Heatsink", "Fan and heatsink" };
+        static readonly string[] BusNames = { "8-bit ISA slot", "16-bit ISA slot", "VESA local bus", "PCI" };
 
         public GraphicsTab() { }
         public GraphicsTab(Main m) : base(m, "Graphics") { }
@@ -109,7 +109,7 @@ namespace SiliconeTycoon.UI
                 var st = Cards.Analyze(D, S, c, chip, seg);
                 bool fits = seg.Active(S.YearF) && Cards.Qualifies(seg, st, S.YearF);
                 b.AddChild(Ui.Title(c.Name, 15));
-                b.AddChild(Ui.L($"{chip?.Name ?? "missing chip"} ({c.Bin}) · {c.VramChips} × {c.VramDensityK}K = {st.VramKB:0} KB on a {st.BusBits}-bit bus · " +
+                b.AddChild(Ui.L($"{chip?.Name ?? "missing chip"} ({c.Bin}) · {c.VramChips} × {c.VramDensityK}K (×{Cards.DramWidth(c.VramDensityK)}) = {st.VramKB:0} KB on a {st.BusBits}-bit bus · " +
                                 $"{(c.Size == BoardSize.Full ? "full" : "half")} length, {c.Layers} layers · {BusNames[(int)c.Bus]}", 12, Ui.Muted));
                 b.AddChild(Ui.Row("Graphics", $"{st.Graphics:0.##} (chip {st.ChipGraphics:0.##}; memory {st.BandwidthMBs:0.#} of {st.NeededMBs:0.#} MB/s)", fits ? Ui.Ok : Ui.Warn, 13));
                 b.AddChild(Ui.Row("Power", $"{st.PowerW:0.#} W on the board, {st.SlotW:0.#} of {st.SlotLimitW:0} W from the slot", null, 13));
@@ -236,7 +236,7 @@ namespace SiliconeTycoon.UI
             if (dens.Count > 0)
             {
                 if (!dens.Contains(draft.VramDensityK)) draft.VramDensityK = dens.Last();
-                b.AddChild(Field("Memory chips", Ui.Options(dens.Select(k => $"{k}K DRAM ({Format.Money(Cards.VramPrice(D, S, k))} each)").ToArray(), dens.IndexOf(draft.VramDensityK),
+                b.AddChild(Field("Memory chips", Ui.Options(dens.Select(k => $"{(k >= 1024 ? $"{k / 1024}M" : $"{k}K")} DRAM ×{Cards.DramWidth(k)} ({Format.Money(Cards.VramPrice(D, S, k))} each)").ToArray(), dens.IndexOf(draft.VramDensityK),
                     i => { draft.VramDensityK = dens[i]; Later(Refresh); })));
             }
             b.AddChild(Field("How many", Ui.Spin(1, 72, 1, draft.VramChips, v => { draft.VramChips = (int)v; Refresh(); }, "", " chips")));

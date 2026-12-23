@@ -64,7 +64,9 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 
 ## rivals.json
 
-`NodeLagYears` behind history's node dates, `PriceFactor` (normal price as a share of the going price; never below cost × 1.1, and down to half in a price war), starting `Rep`, `StartShare` (starting capacity as a share of demand in its segments), `MaxShare` (the most of that demand it will build capacity for), design `Engineers`, and the `Segments` they compete in.
+`From` (year it enters the industry: it appears in games started earlier when that year comes), `NodeLagYears` behind history's node dates, `PriceFactor` (normal price as a share of the going price; never below cost × 1.1, and down to half in a price war), starting `Rep`, `StartShare` (starting capacity as a share of demand in its segments), `MaxShare` (the most of that demand it will build capacity for), design `Engineers`, and the `Segments` they compete in.
+
+Memory segments whose `Wants` require `flash` (and `flash-if`) are flash markets: a part is made from `Dram`-kind blocks that carry the `flash` feature. DRAM markets require `dram-if`, so the two never sell into each other's sockets.
 
 ## partners.json
 

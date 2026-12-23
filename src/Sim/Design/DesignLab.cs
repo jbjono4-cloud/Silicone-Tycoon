@@ -562,10 +562,14 @@ namespace SiliconeTycoon.Sim
             why = null;
             int year = s.Year;
             int bits = (int)Math.Round(spec.MinMetric * 1024);
-            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Year <= year && b.Bits > 0 && bits % b.Bits == 0 && bits / b.Bits <= b.MaxScale && bits / b.Bits >= 1)
+            // a flash part (the brief asks for flash cells) uses flash arrays and a flash interface; anything else is DRAM
+            bool flash = spec.Features.Contains("flash") || spec.Wanted.Contains("flash");
+            string kind = flash ? "flash" : "DRAM";
+            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Features.Contains("flash") == flash && b.Year <= year && b.Bits > 0
+                                             && bits % b.Bits == 0 && bits / b.Bits <= b.MaxScale && bits / b.Bits >= 1)
                                  .OrderBy(b => b.SramTransistors / b.Bits).ToList();
-            if (arrays.Count == 0) { why = $"No DRAM cell array available in {year} can make a {spec.MinMetric:0}K part."; return null; }
-            var ifs = d.Blocks.Where(b => b.Year <= year && b.Features.Contains("dram-if")).OrderBy(b => b.Transistors).ToList();
+            if (arrays.Count == 0) { why = $"No {kind} cell array available in {year} can make a {spec.MinMetric:0}K part."; return null; }
+            var ifs = d.Blocks.Where(b => b.Year <= year && b.Features.Contains(flash ? "flash-if" : "dram-if")).OrderBy(b => b.Transistors).ToList();
             var ios = d.Blocks.Where(b => b.Kind == BlockKind.Io && b.Year <= year).OrderBy(b => b.Pins).ToList();
             var pkgs = d.Packages.Where(p => p.Year <= year && p.Pins <= spec.MaxPins).OrderBy(p => p.Cost).ToList();
             foreach (var array in arrays)
@@ -595,7 +599,7 @@ namespace SiliconeTycoon.Sim
                             return c;
                         }
                 }
-            why ??= "No combination of this year's DRAM blocks and packages works.";
+            why ??= $"No combination of this year's {kind} blocks and packages works.";
             return null;
         }
 

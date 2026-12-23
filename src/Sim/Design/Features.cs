@@ -38,6 +38,13 @@ namespace SiliconeTycoon.Sim
             ["text"] = "text display",
             ["bitmap"] = "bitmap graphics",
             ["line-draw"] = "hardware line drawing",
+            ["risc"] = "RISC instruction set",
+            ["64-bit"] = "64-bit core",
+            ["superscalar"] = "superscalar issue",
+            ["bitblt"] = "2D acceleration (bit blits)",
+            ["3d"] = "3D rendering",
+            ["flash"] = "flash memory cells",
+            ["flash-if"] = "flash interface",
         };
 
         public static bool Known(string id) => id != null && names.ContainsKey(id);
