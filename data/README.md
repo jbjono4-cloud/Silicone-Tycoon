@@ -44,6 +44,7 @@ Indexes are relative to the United States = 1.0. `Subsidy` is the share of fab c
 | `MaxPipeline` | Cores: most pipeline stages a design can choose (each stage: shorter critical path, less work per clock, more logic) |
 | `MaxScale` | RAM/ROM: size multiple; memory interfaces: width multiple (more bandwidth and pins) |
 | `ComputeBoost`, `ControlBoost`, `BandwidthBoost` | Extra compute, control performance or effective memory bandwidth, as a share |
+| `Inventor` | Rival that invented it: it files the patent in the block's year (otherwise the first company to release a chip with it does; 1970 blocks are prior art) |
 | `WireWeight` | How much a mm of wire from a core to this block costs in clock (0 = default for its kind) |
 
 `Kind` can also be `Peripheral` (timers, serial ports, FPUs and so on) or `Dram` (a DRAM cell array: `Bits` per unit of `MaxScale`, with `SramTransistors` setting its area as if it were that many SRAM transistors).
@@ -66,7 +67,7 @@ Package fields beyond pins, power, die size, cost and yield: `Family` (DIP, PLCC
 
 ## rivals.json
 
-`From` (year it enters the industry: it appears in games started earlier when that year comes), `NodeLagYears` behind history's node dates, `PriceFactor` (normal price as a share of the going price; never below cost × 1.1, and down to half in a price war), starting `Rep`, `StartShare` (starting capacity as a share of demand in its segments), `MaxShare` (the most of that demand it will build capacity for), design `Engineers`, and the `Segments` they compete in.
+`LicenseRate` (royalty it charges on its patents), `From` (year it enters the industry: it appears in games started earlier when that year comes), `NodeLagYears` behind history's node dates, `PriceFactor` (normal price as a share of the going price; never below cost × 1.1, and down to half in a price war), starting `Rep`, `StartShare` (starting capacity as a share of demand in its segments), `MaxShare` (the most of that demand it will build capacity for), design `Engineers`, and the `Segments` they compete in.
 
 Memory segments whose `Wants` require `flash` (and `flash-if`) are flash markets: a part is made from `Dram`-kind blocks that carry the `flash` feature. DRAM markets require `dram-if`, so the two never sell into each other's sockets.
 

@@ -176,6 +176,7 @@ namespace SiliconeTycoon.Sim
             if (c.Showstoppers > 0) return $"The {c.Name} has {c.Showstoppers} showstopper bug{(c.Showstoppers == 1 ? "" : "s")}. Fix them in a new stepping first.";
             c.EscapedBugs = c.HiddenBugs;
             c.Stage = DesignStage.Released;
+            Patents.OnRelease(d, s, Market.Player, c);
             c.ReleasedTick = s.Tick;
             FreeTeam(s, c);
             string errata = c.FoundBugs > 0 ? $" with {c.FoundBugs} documented errata" : "";

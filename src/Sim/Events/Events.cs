@@ -478,6 +478,9 @@ namespace SiliconeTycoon.Sim
                     }
                     break;
                 }
+                case EventKind.Lawsuit:
+                    Patents.Resolve(d, s, x, option, late);
+                    break;
                 case EventKind.TalentRaid:
                 {
                     var t = DesignOps.Team(s, x.TargetId);
@@ -509,6 +512,7 @@ namespace SiliconeTycoon.Sim
         {
             EventKind.Quake => option == 1 ? x.Cost * 2 : x.Cost,
             EventKind.Strike or EventKind.Errata or EventKind.TalentRaid => option == 0 ? x.Cost : 0,
+            EventKind.Lawsuit => option == 0 ? x.Cost : x.Value,
             _ => 0,
         };
     }

@@ -272,6 +272,7 @@ namespace SiliconeTycoon.UI
             tabList.Add(new MarketTab(this));
             tabList.Add(new FoundryTab(this));
             tabList.Add(new GraphicsTab(this));
+            tabList.Add(new PatentsTab(this));
             foreach (var t in tabList) tabs.AddChild(t);
             tabs.TabChanged += _ => RefreshCurrent(force: true);
             root.AddChild(tabs);

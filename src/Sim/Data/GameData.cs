@@ -79,6 +79,8 @@ namespace SiliconeTycoon.Sim
         public string Name;
         public BlockKind Kind;
         public int Year;
+        /// <summary>The rival that invented it: it files the patent in the block's year (unless you've taken it over).</summary>
+        public string Inventor;
         public double LogicTransistors;
         /// <summary>Transistors in dense memory arrays (RAM and ROM cells), which use the node's SRAM density.</summary>
         public double SramTransistors;
@@ -292,6 +294,7 @@ namespace SiliconeTycoon.Sim
             foreach (var x in Packages)
                 if (x.Pins <= 0 || x.MaxPowerW <= 0 || x.MaxDieMm2 <= 0 || x.MaxDies < 1 || x.AmpsPerPin <= 0 || x.TjMaxC <= DesignLab.BoxTempC || x.MaxBusMHz < 0)
                     p.Add($"{x.Id}: bad pins, power, die size, dies, amps per pin, junction limit or bus speed");
+            foreach (var b in Blocks.Where(b => b.Inventor != null && Rival(b.Inventor) == null)) p.Add($"{b.Id}: unknown inventor {b.Inventor}");
             foreach (var g in Partners.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate partner id {g.Key}");
             foreach (var g in Scenarios.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate scenario id {g.Key}");
             foreach (var x in Scenarios)

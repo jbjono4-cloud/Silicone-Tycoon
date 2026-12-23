@@ -33,6 +33,8 @@ namespace SiliconeTycoon.Sim
         PriceShift,
         /// <summary>A government offers an extra fab subsidy (Factor, a share of capex) for fabs started there within Months.</summary>
         Grant,
+        /// <summary>A patent holder sues you over a block (raised by <see cref="Patents"/>, not from events.json).</summary>
+        Lawsuit,
     }
 
     /// <summary>

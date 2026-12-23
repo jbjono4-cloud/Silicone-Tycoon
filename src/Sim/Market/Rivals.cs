@@ -242,6 +242,7 @@ namespace SiliconeTycoon.Sim
                     c.ReleasedTick = released;
                     r.ProductsMade++;
                     r.Products.Add(new RivalProduct { Design = c, SegmentId = segId, ReleasedTick = released, CostReal = c.Stats.CostPerGoodDie / s.Inflation });
+                    Patents.OnRelease(d, s, r.Id, c);
                 }
             }
         }
@@ -263,7 +264,9 @@ namespace SiliconeTycoon.Sim
                 if (!stale) continue;
 
                 string name = $"{r.Name.Substring(0, 1)}-{100 + r.ProductsMade + 1}";
-                var c = DesignLab.PlanForSpec(d, s, node.Id, ChipSpec.ForSegment(seg, s.YearF), name, out _, ignoreNodeReady: true);
+                var spec = ChipSpec.ForSegment(seg, s.YearF);
+                spec.ExcludeBlocks = Patents.RivalsAvoid(s);   // your exclusive patents: they design around them
+                var c = DesignLab.PlanForSpec(d, s, node.Id, spec, name, out _, ignoreNodeReady: true);
                 if (c == null) continue;
                 c.Stats = DesignLab.Analyze(d, s, c, ignoreNodeReady: true);
                 // no point replacing a chip with one buyers wouldn't take either
@@ -284,6 +287,7 @@ namespace SiliconeTycoon.Sim
             c.Stage = DesignStage.Released;
             c.ReleasedTick = s.Tick;
             r.Products.Add(new RivalProduct { Design = c, SegmentId = pj.SegmentId, ReleasedTick = s.Tick, CostReal = c.Stats.CostPerGoodDie / s.Inflation });
+            Patents.OnRelease(d, s, r.Id, c);
             r.Project = null;
             var seg = d.Segment(pj.SegmentId);
             s.Log($"{r.Name} launches the {c.Name} for {seg.Name.ToLower()}: {c.Stats.ClockMHz:0.##} MHz on {d.Node(c.NodeId).Name}.", 0);

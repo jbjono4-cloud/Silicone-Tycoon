@@ -42,6 +42,6 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 12 | 1985–1995: sub-micron nodes, PCs and workstations, new DRAM generations and flash, late-entering rivals, the pure-play foundry, the DRAM trade deal | Done |
 | 13 | Packaging through the eras: families, thermals and cooling, power delivery pins, bus limits, flip chip, multi-chip modules, stacking | Done |
 | 14 | Starts: era scenarios with goals, taking over a pre-existing company | Done |
-| 15 | Licensing and patents | Next |
-| 16 | Stock market: IPO, shares, takeovers, merging subsidiaries back | |
+| 15 | Patents and licensing: filing, inventors, royalties both ways, lawsuits (settle or fight), injunctions, exclusivity and designing around | Done |
+| 16 | Stock market: IPO, shares, takeovers, merging subsidiaries back | Next |
 | 17 | 1995 to today | |

@@ -4,9 +4,9 @@ A semiconductor industry tycoon, from a small chip company in 1970 to today: des
 
 Design doc: <https://claude.ai/artifact/LQmY5vYonfsrpmkjyUby5T> (decisions and slice plan in [docs/DESIGN.md](docs/DESIGN.md)).
 
-## Status: phase 14 — scenarios and takeovers
+## Status: phase 15 — patents and licensing
 
-The game covers 1970–1995. The vertical slice (milestones 1–6) is done, and the work now runs in phases (see **Roadmap** below): foundry and fabless companies, the DRAM line, divisions with their own books and memory spin-offs, the graphics line, the decade to 1995, packaging as a full system, and now era scenarios and taking over an existing company.
+The game covers 1970–1995. The vertical slice (milestones 1–6) is done, and the work now runs in phases (see **Roadmap** below): foundry and fabless companies, the DRAM line, divisions with their own books and memory spin-offs, the graphics line, the decade to 1995, packaging as a full system, era scenarios and takeovers, and now patents and licensing.
 
 - **Calendar**: weekly ticks (4 per month, 48 per year), real time with pause comes with the UI.
 - **Deterministic RNG** that saves with the game, so a loaded save continues exactly.
@@ -34,6 +34,7 @@ The game covers 1970–1995. The vertical slice (milestones 1–6) is done, and 
 - **1985–1995** (phase 12): process nodes on to 1 µm, 0.8, 0.6, 0.5 (3.3 V) and 0.35 µm, with 200 mm wafers from 0.6 µm; pipelined, RISC, cache-integrated, 64-bit and superscalar cores, 16 and 64 KB caches, 32- and 64-bit buses, 2D accelerators and 3D rasterisers; quad flat packs, big PGAs and SOJ memory packages. New markets: PC processors (from 1982) and workstations (from 1984) with their makers as customers; 1M, 4M and 16M DRAM; flash memory from 1988 (its own cells and interface, kept apart from DRAM). Graphics cards grow ×4, ×8 and ×16 video memory chips, VESA and PCI slots and fans. Later entrants: a PC second source, a RISC house and a Korean memory maker. History: the US–Japan chip agreement and DRAM price floor, the pure-play foundry, Black Monday, graphical desktops, the 1990 recession, the Korean DRAM flood, the epoxy fire, the famous division bug, 3D consoles. Arrays (SRAM, DRAM, flash) take a tenth of logic's design effort, and rivals' teams grow with the industry.
 - **Packaging** (phase 13): packages by family (DIP, PLCC, QFP, PGA, SOJ, TSOP, BGA, multi-chip and stacked). Thermals: each package sheds its rated power bare in a 45 °C box, up to 1.8× with a heatsink on the chip (from 1975) and 2.75× with a fan (from 1989), with the junction temperature shown. Power delivery: every supply pin carries limited current, so hungry chips need extra power and ground pins and pads. Package leads cap the external bus clock, so fast cores run at a multiple of the bus. Flip chip lets I/O sit anywhere and ends pad-limited dies. Multi-chip modules put a cache die beside a processor (its memory counts, assembly losses and both dies' costs too), stacked packages double a memory part; each chip made uses companion dies from stock, with a die bank for dies waiting on them. The design house weighs cooling against dearer packages.
 - **Starts** (phase 14): era scenarios (`data/scenarios.json`): the home computer boom (1978), running the market leader (1980), the memory war (1984), the second source (1985), a pure-play foundry (1987) and graphics accelerators (1990), each with its own company, cash, engineers, fabs and chips, and goals judged at a deadline (yearly revenue, market share, foundry revenue, cash, survival) shown on the Company tab; play on afterwards. Or take over any company in business in a year of your choice: its chips, fabs sized to its output, stock, contracts and customers become yours and it leaves the industry (its wafer service closes). Later starts begin with rivals' chips already on sale.
+- **Patents and licensing** (phase 15): the first chip released with a new block files a patent (blocks of 1970 are prior art); key blocks are filed by their historical inventor among the rivals in the block's year. Granted two years after filing, then 17 years of protection. Your chips pay royalties on licensed blocks (holders charge 1.5× to a company in their own markets); unlicensed chips that sell risk a lawsuit — settle (back royalties and a license at 1.5×) or fight (legal fees; about one in three to have the patent thrown out; lose and pay triple damages, with the chips barred from sale until licensed at 2×). Rivals pay you royalties on your patents at the rate you set (up to 8%), or design around them if you keep them exclusive. Taking over a rival takes its patents. Lawsuits follow the world events setting.
 - **Design lifecycle**: design teams, design time from transistor count and verification effort, tape-out and mask sets, first silicon, validation that finds most bugs, steppings, release; fabs make released chips and bin every lot.
 
 ## Playing
@@ -98,6 +99,6 @@ Phases after the slice (the order can change):
 12. ✅ 1985–1995: sub-micron nodes, PCs and workstations, flash memory, new rivals, the pure-play foundry, the DRAM trade deal
 13. ✅ Packaging through the eras: package families, thermals and cooling, power pins, bus limits, flip chip, multi-chip modules and stacking
 14. ✅ Starts: era scenarios with goals, taking over an existing company
-15. Licensing and patents
+15. ✅ Licensing and patents
 16. Stock market: IPO, shares, takeovers, merging subsidiaries back
 17. 1995 to today: the later nodes, mobile, data centre, AI accelerators

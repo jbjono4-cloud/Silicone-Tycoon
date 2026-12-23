@@ -138,5 +138,7 @@ namespace SiliconeTycoon.Sim
         public double MaxShare = 0.4;
         public int Engineers = 8;
         public List<string> Segments = new List<string>();
+        /// <summary>Royalty it charges for its patents, as a share of the revenue of chips using them.</summary>
+        public double LicenseRate = Patents.DefaultRate;
     }
 }

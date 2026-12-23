@@ -21,6 +21,8 @@ namespace SiliconeTycoon.Sim
         public List<string> Wanted = new List<string>();
         /// <summary>The metric must be exactly MinMetric (a DRAM density: a 64K socket takes a 64K part).</summary>
         public bool Exact;
+        /// <summary>Blocks the design house must not use (another company's patents it won't license).</summary>
+        public List<string> ExcludeBlocks = new List<string>();
 
         public static ChipSpec ForSegment(SegmentDef seg, double year) => new ChipSpec
         {

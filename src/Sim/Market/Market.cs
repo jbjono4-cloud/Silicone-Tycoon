@@ -156,6 +156,14 @@ namespace SiliconeTycoon.Sim
             it.MadeThisMonth += units;
         }
 
+        /// <summary>Records a chip's revenue (royalties are paid on it).</summary>
+        public static void Earn(GameState s, string designId, double amount)
+        {
+            if (designId == null || amount <= 0) return;
+            s.ChipRevenue.TryGetValue(designId, out var v);
+            s.ChipRevenue[designId] = v + amount;
+        }
+
         /// <summary>Takes chips of exactly this bin from stock (as many as there are, up to <paramref name="units"/>).</summary>
         public static double TakeExact(GameState s, string designId, string bin, double units) => Take(s, designId, bin, units);
 
@@ -303,7 +311,7 @@ namespace SiliconeTycoon.Sim
                 foreach (var l in s.Listings)
                 {
                     var c = s.Design(l.DesignId);
-                    if (c == null || c.Stage != DesignStage.Released || l.Price <= 0) continue;
+                    if (c == null || c.Stage != DesignStage.Released || l.Price <= 0 || c.EnjoinedBy != null) continue;
                     if (c.CustomFor != null || !Qualifies(d, seg, c, l.Bin, year)) continue;
                     if (Stock(s, l.DesignId, l.Bin) <= 0) continue;
                     offers.Add((Player, l, null, 0, l.Price));
@@ -343,6 +351,7 @@ namespace SiliconeTycoon.Sim
                         if (got <= 0) continue;
                         soldOpen = true;
                         s.Ledger.Book(Accounts.Sales, got * o.price, Divisions.OfDesign(d, s, o.listing.DesignId));
+                        Earn(s, o.listing.DesignId, got * o.price);
                         rec.PlayerUnits += got;
                         rec.PlayerRevenue += got * o.price;
                     }
@@ -629,11 +638,12 @@ namespace SiliconeTycoon.Sim
 
                 var c = s.Design(k.DesignId);
                 var cs = CustomerOf(s, k.CustomerId);
-                double got = c != null && c.Stage == DesignStage.Released ? TakeWithDownBin(s, c, k.Bin, ordered) : 0;
+                double got = c != null && c.Stage == DesignStage.Released && c.EnjoinedBy == null ? TakeWithDownBin(s, c, k.Bin, ordered) : 0;
                 k.Delivered += got;
                 k.LastMonthDelivered = got;
                 string div = Divisions.Of(d, c);
                 if (got > 0) s.Ledger.Book(Accounts.Sales, got * price, div);
+                Earn(s, c?.Id, got * price);
                 rec.PlayerUnits += got;
                 rec.PlayerRevenue += got * price;
 
@@ -820,6 +830,7 @@ namespace SiliconeTycoon.Sim
                 it.Units = 0;
             }
             s.Ledger.Book(Accounts.BrokerSales, cash, Divisions.Of(d, c));
+            Earn(s, c.Id, cash);
             s.Listings.RemoveAll(l => l.DesignId == designId);
             s.Log($"A surplus broker takes {Format.Units(units)} {c.Name} chips for {Format.Big(cash)} (${cash / units:0.00} each).", 0);
             return null;

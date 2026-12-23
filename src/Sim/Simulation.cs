@@ -60,6 +60,7 @@ namespace SiliconeTycoon.Sim
             Market.Init(d, s);
             Events.Init(d, s);
             Foundry.Init(d, s);
+            Patents.Init(d, s);
             ApplyStart(d, s, o);
             if (o.SeedWorld) Rivals.SeedProducts(d, s);
             if (o.TakeOverRivalId != null)
@@ -124,6 +125,7 @@ namespace SiliconeTycoon.Sim
             foreach (var f in s.Fabs) FabOps.MonthEnd(d, s, f);
             Market.MonthEnd(d, s);
             Cards.MonthEnd(d, s);
+            Patents.MonthEnd(d, s);
             Foundry.MonthEnd(d, s);
             Subsidiaries.MonthEnd(d, s);
             DesignOps.MonthEnd(s);

@@ -269,6 +269,12 @@ namespace SiliconeTycoon.Sim
             st.DramKbits = defs.Sum(x => (double)x.e.Bits) / 1024.0;
             st.Features = Features.Of(d, c).OrderBy(f => f).ToList();
 
+            // ---- patents: blocks someone else holds and you have no license for
+            if (!ignoreNodeReady)
+                foreach (var p in Patents.Infringed(s, c))
+                    st.Add(1, $"The {d.Block(p.BlockId)?.Name} is patented by {Patents.HolderName(d, s, p.HolderId)} until {Calendar.DateLabel(p.ExpiresMonth * Calendar.WeeksPerMonth)}: " +
+                              $"license it (Patents tab, about {Patents.RateFor(d, s, p):P1} of the chip's revenue) or risk being sued.");
+
             // ---- companion dies in a multi-chip or stacked package
             var comps = new List<ChipDesign>();
             foreach (var id in c.Companions ?? new List<string>())
@@ -520,7 +526,8 @@ namespace SiliconeTycoon.Sim
             why = null;
             int year = s.Year;
             var metric = spec.Metric;
-            List<BlockDef> Avail(BlockKind k) => d.Blocks.Where(b => b.Kind == k && b.Year <= year).ToList();
+            var banned = new HashSet<string>(spec.ExcludeBlocks ?? new List<string>());
+            List<BlockDef> Avail(BlockKind k) => d.Blocks.Where(b => b.Kind == k && b.Year <= year && !banned.Contains(b.Id)).ToList();
 
             var cores = metric == Metric.Compute
                 ? Avail(BlockKind.Core).OrderByDescending(b => b.Ipc).ToList()
@@ -540,7 +547,7 @@ namespace SiliconeTycoon.Sim
             if (spec.Wanted.Except(spec.Features).Any()) featureSets.Add(spec.Features.Distinct().ToList());
 
             // cheapest block available this year for a feature
-            BlockDef For(string feature) => d.Blocks.Where(b => b.Year <= year && b.Features.Contains(feature) && b.Kind != BlockKind.Core)
+            BlockDef For(string feature) => d.Blocks.Where(b => b.Year <= year && b.Features.Contains(feature) && b.Kind != BlockKind.Core && !banned.Contains(b.Id))
                                                      .OrderBy(b => b.Transistors).FirstOrDefault();
 
             var coreChoices = cores.Count > 0 ? cores.Cast<BlockDef>().ToList() : new List<BlockDef> { null };
@@ -632,7 +639,8 @@ namespace SiliconeTycoon.Sim
             // a flash part (the brief asks for flash cells) uses flash arrays and a flash interface; anything else is DRAM
             bool flash = spec.Features.Contains("flash") || spec.Wanted.Contains("flash");
             string kind = flash ? "flash" : "DRAM";
-            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Features.Contains("flash") == flash && b.Year <= year && b.Bits > 0
+            var banned = new HashSet<string>(spec.ExcludeBlocks ?? new List<string>());
+            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Features.Contains("flash") == flash && b.Year <= year && b.Bits > 0 && !banned.Contains(b.Id)
                                              && bits % b.Bits == 0 && bits / b.Bits <= b.MaxScale && bits / b.Bits >= 1)
                                  .OrderBy(b => b.SramTransistors / b.Bits).ToList();
             if (arrays.Count == 0) { why = $"No {kind} cell array available in {year} can make a {spec.MinMetric:0}K part."; return null; }

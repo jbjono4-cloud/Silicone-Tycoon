@@ -161,6 +161,8 @@ namespace SiliconeTycoon.Sim
         /// processor, a second memory die on top of the first). Each finished chip uses one of each from stock.
         /// </summary>
         public List<string> Companions = new List<string>();
+        /// <summary>A court has stopped sales of this chip until you license the patent this holder won on.</summary>
+        public string EnjoinedBy;
 
         public DesignStage Stage = DesignStage.Draft;
         public string TeamId;

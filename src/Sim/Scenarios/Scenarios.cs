@@ -201,6 +201,8 @@ namespace SiliconeTycoon.Sim
 
             s.Rivals.Remove(r);
             if (!s.RemovedRivals.Contains(rivalId)) s.RemovedRivals.Add(rivalId);
+            foreach (var p in s.Patents.Where(p => p.HolderId == rivalId)) p.HolderId = Market.Player;   // its patents are yours now
+            s.Licenses.RemoveAll(l => l.HolderId == rivalId);
             s.Log($"You take over {r.Name}: {mine.Count} chip{(mine.Count == 1 ? "" : "s")} on sale, {s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed)} fab{(s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed) == 1 ? "" : "s")}, {s.DesignTeams.Sum(t => t.Engineers)} engineers.", 1);
             return null;
         }

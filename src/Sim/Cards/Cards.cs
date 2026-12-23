@@ -463,7 +463,7 @@ namespace SiliconeTycoon.Sim
             {
                 var card = Card(s, l.CardId);
                 var chip = card == null ? null : s.Design(card.ChipId);
-                if (chip == null || chip.Stage != DesignStage.Released || l.Price <= 0) continue;
+                if (chip == null || chip.Stage != DesignStage.Released || l.Price <= 0 || chip.EnjoinedBy != null) continue;
                 var st = Analyze(d, s, card, chip, seg);
                 if (!Qualifies(seg, st, year)) continue;
                 double stock = Market.Stock(s, chip.Id, card.Bin);
@@ -475,7 +475,7 @@ namespace SiliconeTycoon.Sim
             {
                 var p = d.Partner(deal.PartnerId);
                 var chip = s.Design(deal.DesignId);
-                if (p == null || chip == null || chip.Stage != DesignStage.Released) continue;
+                if (p == null || chip == null || chip.Stage != DesignStage.Released || chip.EnjoinedBy != null) continue;
                 var card = Standard(d, s, chip, deal.Bin, seg);
                 var st = Analyze(d, s, card, chip, seg);
                 if (!Qualifies(seg, st, year)) continue;
@@ -515,6 +515,7 @@ namespace SiliconeTycoon.Sim
                     sold = true;
                     o.Listing.SoldThisMonth += got;
                     s.Ledger.Book(Accounts.Sales, got * o.Price, Divisions.Graphics);
+                    Market.Earn(s, o.Chip.Id, got * o.Price);
                     BuyParts(d, s, o.Card, o.Stats, got);
                     rec.PlayerUnits += got;
                     rec.PlayerRevenue += got * o.Price;
@@ -527,6 +528,7 @@ namespace SiliconeTycoon.Sim
                     o.Deal.UnitsThisMonth += got;
                     o.Deal.Units += got;
                     s.Ledger.Book(Accounts.Sales, got * o.Deal.ChipPrice, Divisions.Graphics);
+                    Market.Earn(s, o.Chip.Id, got * o.Deal.ChipPrice);
                     rec.PlayerUnits += got;
                     rec.PlayerRevenue += got * o.Deal.ChipPrice;
                 }

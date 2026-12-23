@@ -44,6 +44,12 @@ namespace SiliconeTycoon.Sim
         public string ScenarioResult;
         /// <summary>Rivals that are gone for good (taken over).</summary>
         public List<string> RemovedRivals = new List<string>();
+
+        /// <summary>Patents on blocks (see <see cref="Sim.Patents"/>), your licenses, and each of your chips' revenue this month and to date.</summary>
+        public List<Patent> Patents = new List<Patent>();
+        public List<PatentLicense> Licenses = new List<PatentLicense>();
+        public Dictionary<string, double> ChipRevenue = new Dictionary<string, double>();
+        public Dictionary<string, double> ChipRevenueTotal = new Dictionary<string, double>();
         public int Tick;
         public int StartTick;
         public ulong Seed;
