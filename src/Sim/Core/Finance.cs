@@ -26,7 +26,8 @@ namespace SiliconeTycoon.Sim
         public static double LoanLimit(GameState s)
         {
             double collateral = s.Fabs.Sum(f => (f.Stage == FabStage.Construction ? f.CapexPaid + f.BookValue : f.BookValue) + f.ExpandPaid)
-                                + s.Subsidiaries.Where(x => !x.Failed).Sum(x => Subsidiaries.StakeValue(s, x));   // shares the bank can hold
+                                + s.Subsidiaries.Where(x => !x.Failed).Sum(x => Subsidiaries.StakeValue(s, x))   // shares the bank can hold
+                                + Stocks.HoldingsValue(s);
             double limit = Math.Max(3_000_000 * s.Inflation, 12 * s.Ledger.AverageRevenue(3)) + 0.7 * collateral;
             return limit * Math.Max(0.3, 0.75 + 0.35 * s.Rep);
         }

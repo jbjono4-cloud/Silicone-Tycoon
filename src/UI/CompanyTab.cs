@@ -266,10 +266,10 @@ namespace SiliconeTycoon.UI
         Control SubsidiaryPanel(Subsidiary sub)
         {
             var box = Ui.V(4);
-            box.AddChild(Ui.Title(sub.Name + (sub.Failed ? " (bankrupt)" : ""), 15));
-            if (sub.Failed)
+            box.AddChild(Ui.Title(sub.Name + (sub.Failed ? " (bankrupt)" : sub.Merged ? " (merged back)" : ""), 15));
+            if (sub.Failed || sub.Merged)
             {
-                box.AddChild(Ui.Wrap($"Spun off in {Calendar.DateLabel(sub.SpunOffTick)}; it went under.", 12, Ui.Muted));
+                box.AddChild(Ui.Wrap(sub.Failed ? $"Spun off in {Calendar.DateLabel(sub.SpunOffTick)}; it went under." : $"Spun off in {Calendar.DateLabel(sub.SpunOffTick)}; now part of {S.CompanyName} again.", 12, Ui.Muted));
                 return box;
             }
             var r = Rivals.Get(S, sub.Id);
@@ -314,6 +314,13 @@ namespace SiliconeTycoon.UI
             var buyBtn = Ui.Btn($"Buy {buy:P0} ({Format.Big(Subsidiaries.BuyPrice(S, sub, buy))})", () => Act(Subsidiaries.BuyStake(S, id, buy)), "Other shareholders want a premium");
             buyBtn.Disabled = buy <= 1e-9 || Subsidiaries.BuyPrice(S, sub, buy) > S.Cash;
             row.AddChild(buyBtn);
+            if (sub.Stake > 0.5)
+            {
+                double merge = Subsidiaries.MergeCost(S, sub);
+                var mergeBtn = Ui.Btn($"Merge it back ({Format.Big(merge)})", () => Act(Subsidiaries.MergeBack(D, S, id)), "Buy out the other shareholders and fold it back into the company");
+                mergeBtn.Disabled = merge > S.Cash;
+                row.AddChild(mergeBtn);
+            }
             box.AddChild(row);
 
             var pay = Ui.H(8);

@@ -47,6 +47,11 @@ namespace SiliconeTycoon.Sim
 
         /// <summary>Patents on blocks (see <see cref="Sim.Patents"/>), your licenses, and each of your chips' revenue this month and to date.</summary>
         public List<Patent> Patents = new List<Patent>();
+
+        /// <summary>Your shares, your stakes in rivals and the stock market's mood (see <see cref="Stocks"/>).</summary>
+        public CompanyEquity Equity = new CompanyEquity();
+        public List<Holding> Holdings = new List<Holding>();
+        public double MarketMood = 1;
         public List<PatentLicense> Licenses = new List<PatentLicense>();
         public Dictionary<string, double> ChipRevenue = new Dictionary<string, double>();
         public Dictionary<string, double> ChipRevenueTotal = new Dictionary<string, double>();

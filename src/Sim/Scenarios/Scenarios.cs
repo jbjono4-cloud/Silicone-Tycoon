@@ -152,16 +152,32 @@ namespace SiliconeTycoon.Sim
         /// its capacity, a month's output in stock, its contracts and customers. It leaves the rivals, and any wafer service it
         /// ran closes.
         /// </summary>
-        public static string TakeOver(GameData d, GameState s, string rivalId)
+        public static string TakeOver(GameData d, GameState s, string rivalId) => Absorb(d, s, rivalId, becomeIt: true);
+
+        /// <summary>
+        /// Folds a rival (or a subsidiary) into your company: its chips, fabs sized to its capacity, a month's stock, contracts,
+        /// customers and patents. With <paramref name="becomeIt"/> you take its name, reputation, processes and team (a takeover
+        /// start); otherwise you keep yours and gain its processes and engineers as a new team (a merger).
+        /// </summary>
+        public static string Absorb(GameData d, GameState s, string rivalId, bool becomeIt)
         {
             var r = Rivals.Get(s, rivalId);
-            var def = d.Rival(rivalId);
+            var def = Rivals.Def(d, s, rivalId);
             if (r == null || def == null) return "That company isn't in business.";
-            s.CompanyName = r.Name;
-            s.Rep = r.Rep;
-            s.NodesReady = d.Nodes.Where(n => n.Requires == null || r.NodesReady.Contains(n.Id)).Select(n => n.Id).ToList();
-            if (s.DesignTeams.Count > 0)
-                s.DesignTeams[0].Engineers = Math.Clamp((int)Math.Round(def.Engineers * Rivals.TeamGrowth(s.YearF)), 1, DesignOps.MaxEngineers);
+            int engineers = Math.Clamp((int)Math.Round(def.Engineers * Rivals.TeamGrowth(s.YearF)), 1, DesignOps.MaxEngineers);
+            if (becomeIt)
+            {
+                s.CompanyName = r.Name;
+                s.Rep = r.Rep;
+                s.NodesReady = d.Nodes.Where(n => n.Requires == null || r.NodesReady.Contains(n.Id)).Select(n => n.Id).ToList();
+                if (s.DesignTeams.Count > 0) s.DesignTeams[0].Engineers = engineers;
+            }
+            else
+            {
+                foreach (var id in r.NodesReady.Where(id => !s.NodesReady.Contains(id))) s.NodesReady.Add(id);
+                s.DesignTeams.Add(new DesignTeam { Id = s.NewId("team"), Name = $"{r.Name} team", Engineers = engineers });
+                s.Rep = Math.Max(s.Rep, r.Rep);
+            }
 
             // chips
             var map = new Dictionary<string, string>();
@@ -203,7 +219,8 @@ namespace SiliconeTycoon.Sim
             if (!s.RemovedRivals.Contains(rivalId)) s.RemovedRivals.Add(rivalId);
             foreach (var p in s.Patents.Where(p => p.HolderId == rivalId)) p.HolderId = Market.Player;   // its patents are yours now
             s.Licenses.RemoveAll(l => l.HolderId == rivalId);
-            s.Log($"You take over {r.Name}: {mine.Count} chip{(mine.Count == 1 ? "" : "s")} on sale, {s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed)} fab{(s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed) == 1 ? "" : "s")}, {s.DesignTeams.Sum(t => t.Engineers)} engineers.", 1);
+            s.Holdings.RemoveAll(h => h.RivalId == rivalId);
+            s.Log($"{(becomeIt ? "You take over" : "You fold in")} {r.Name}: {mine.Count} chip{(mine.Count == 1 ? "" : "s")} on sale, {s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed)} fab{(s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed) == 1 ? "" : "s")}, {s.DesignTeams.Sum(t => t.Engineers)} engineers.", 1);
             return null;
         }
 

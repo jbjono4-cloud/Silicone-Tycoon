@@ -132,6 +132,7 @@ namespace SiliconeTycoon.Sim
             Finance.MonthEnd(s);
             s.Ledger.Close(s.MonthIndex);
             Scenarios.MonthEnd(d, s);
+            Stocks.MonthEnd(d, s);
 
             if (s.Cash < 0)
             {

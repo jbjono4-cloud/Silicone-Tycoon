@@ -56,6 +56,8 @@ namespace SiliconeTycoon.Sim
         public double PayoutRatio = Subsidiaries.DefaultPayout;
         public double DividendsToYou;
         public bool Failed;
+        /// <summary>Bought out and folded back into your company.</summary>
+        public bool Merged;
         public int DistressMonths;
         public List<string> FabNames = new List<string>();
         public List<SubsidiaryMonth> History = new List<SubsidiaryMonth>();
@@ -118,7 +120,7 @@ namespace SiliconeTycoon.Sim
         public static Subsidiary Get(GameState s, string id) => s.Subsidiaries.FirstOrDefault(x => x.Id == id);
 
         /// <summary>The live subsidiary running a division's business, or null.</summary>
-        public static Subsidiary For(GameState s, string division) => s.Subsidiaries.FirstOrDefault(x => x.Division == division && !x.Failed);
+        public static Subsidiary For(GameState s, string division) => s.Subsidiaries.FirstOrDefault(x => x.Division == division && !x.Failed && !x.Merged);
 
         // ------------------------------------------------------------------ value
 
@@ -141,7 +143,7 @@ namespace SiliconeTycoon.Sim
         /// <summary>What investors value the whole company at: its cash (less debt) plus its equipment or ten years' profit, whichever is more.</summary>
         public static double Value(GameState s, Subsidiary sub)
         {
-            if (sub.Failed) return 0;
+            if (sub.Failed || sub.Merged) return 0;
             return Math.Max(0, sub.Cash + Math.Max(AssetValue(s, sub), EarningsMultiple * Math.Max(0, AnnualProfit(sub))));
         }
 
@@ -373,7 +375,7 @@ namespace SiliconeTycoon.Sim
         /// </summary>
         public static void MonthEnd(GameData d, GameState s)
         {
-            foreach (var sub in s.Subsidiaries.Where(x => !x.Failed).ToList())
+            foreach (var sub in s.Subsidiaries.Where(x => !x.Failed && !x.Merged).ToList())
             {
                 var r = Rivals.Get(s, sub.Id);
                 if (r == null) continue;
@@ -492,6 +494,33 @@ namespace SiliconeTycoon.Sim
             sub.Basis += price;
             sub.Stake = Math.Min(1, sub.Stake + share);
             s.Log($"You buy {share:P0} of {sub.Name} for {Format.Big(price)}. You now own {sub.Stake:P0}.", 0);
+            return null;
+        }
+
+        /// <summary>What buying out the other shareholders costs (they want the buy premium).</summary>
+        public static double MergeCost(GameState s, Subsidiary sub) => BuyPrice(s, sub, 1 - sub.Stake);
+
+        /// <summary>
+        /// With over half the shares, buys out the other shareholders and folds the company back into yours: its chips, fabs
+        /// sized to its capacity, contracts, customers, patents and engineers. Your promise not to compete ends with it.
+        /// </summary>
+        public static string MergeBack(GameData d, GameState s, string id)
+        {
+            var sub = Get(s, id);
+            if (sub == null || sub.Failed || sub.Merged) return "That company is gone.";
+            if (sub.Stake <= 0.5) return $"You need more than half of {sub.Name} to merge it back; you own {sub.Stake:P0}.";
+            double cost = MergeCost(s, sub);
+            if (cost > s.Cash) return $"Buying out the other shareholders costs {Format.Big(cost)}; you have {Format.Big(Math.Max(0, s.Cash))}.";
+            double cash = Math.Max(0, sub.Cash);
+            string err = Scenarios.Absorb(d, s, id, becomeIt: false);
+            if (err != null) return err;
+            s.Ledger.Cash -= cost;
+            s.Ledger.Cash += cash;   // its cash comes back with it (its debts are settled out of it)
+            if (sub.Cash < 0) s.Ledger.Cash += sub.Cash;
+            sub.Merged = true;
+            sub.Stake = 0;
+            sub.Basis = 0;
+            s.Log($"{sub.Name} is part of {s.CompanyName} again. Buying out the other shareholders cost {Format.Big(cost)}.", 1);
             return null;
         }
 

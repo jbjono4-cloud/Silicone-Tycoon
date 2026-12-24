@@ -43,5 +43,5 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 13 | Packaging through the eras: families, thermals and cooling, power delivery pins, bus limits, flip chip, multi-chip modules, stacking | Done |
 | 14 | Starts: era scenarios with goals, taking over a pre-existing company | Done |
 | 15 | Patents and licensing: filing, inventors, royalties both ways, lawsuits (settle or fight), injunctions, exclusivity and designing around | Done |
-| 16 | Stock market: IPO, shares, takeovers, merging subsidiaries back | Next |
-| 17 | 1995 to today | |
+| 16 | Stock market: IPO, monthly share prices, offerings, buybacks, dividends, founder stake and net worth, hostile bids, stakes in and tender offers for rivals, merging subsidiaries back | Done |
+| 17 | 1995 to today | Next |

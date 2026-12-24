@@ -135,6 +135,10 @@ namespace SiliconeTycoon.Sim
         /// <summary>Making the chips it sold (wafers and packages) this month and last.</summary>
         public double CostThisMonth;
         public double LastMonthCost;
+        /// <summary>The stock market: its sentiment, share price and the last year's monthly revenue.</summary>
+        public double Sentiment = 1;
+        public double SharePrice;
+        public List<double> RevenueHistory = new List<double>();
         public double TotalRevenue;
         public bool PriceWar;
         public int ProductsMade;

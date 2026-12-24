@@ -214,6 +214,26 @@ namespace SiliconeTycoon.Sim.Tests
         }
 
         [Fact]
+        public void AControlledSubsidiaryCanBeMergedBack()
+        {
+            var (s, chip, fab, _) = MemoryBusiness();
+            Assert.Null(Subsidiaries.SpinOff(D, s, new[] { fab.Id }, 0.6, "Northgate Memory"));
+            var sub = s.Subsidiaries[0];
+            Simulation.AdvanceMonths(D, s, 2);
+            double cost = Subsidiaries.MergeCost(s, sub);
+            Assert.True(cost > 0);
+            Assert.Null(Subsidiaries.MergeBack(D, s, sub.Id));
+            Assert.True(sub.Merged);
+            Assert.Null(Rivals.Get(s, sub.Id));
+            Assert.Null(Subsidiaries.For(s, Divisions.Memory));
+            Assert.Contains(s.Designs, c => c.Name == chip.Name && c.Stage == DesignStage.Released);
+            Assert.Contains(s.Fabs, f => f.Producing && f.Allocations.Any());
+            var mem = MemoryChip(s, "dram4k");
+            Assert.Null(Market.SetListing(s, mem.Id, Binning.BinsFor(mem)[0].Name, 3));   // the promise ended with it
+            Simulation.AdvanceMonths(D, s, 1);
+        }
+
+        [Fact]
         public void ASubsidiaryOverItsCreditLineGoesUnder()
         {
             var (s, _, fab, k) = MemoryBusiness();

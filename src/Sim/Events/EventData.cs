@@ -35,6 +35,10 @@ namespace SiliconeTycoon.Sim
         Grant,
         /// <summary>A patent holder sues you over a block (raised by <see cref="Patents"/>, not from events.json).</summary>
         Lawsuit,
+        /// <summary>A rival bids for your company (raised by <see cref="Stocks"/>).</summary>
+        TakeoverBid,
+        /// <summary>Share prices everywhere move by Factor (a crash below 1).</summary>
+        StockShock,
     }
 
     /// <summary>
