@@ -14,6 +14,11 @@ namespace SiliconeTycoon.Sim
         public string Id;
         public string Name;
         /// <summary>Feature size in nanometres.</summary>
+        /// <summary>
+        /// Static (leakage) power per logic transistor at 85 °C, nanowatts. Negligible on the old nodes, it climbs as gate
+        /// oxides thin and threshold voltages fall, peaks around 90 nm, then high-k metal gates (45 nm) and FinFETs (22 nm) cut it back.
+        /// </summary>
+        public double LeakageNw;
         public double FeatureNm;
         /// <summary>Year the node first reaches production in history.</summary>
         public int Year;
@@ -171,6 +176,10 @@ namespace SiliconeTycoon.Sim
         public List<PartnerDef> Partners = new List<PartnerDef>();
         public PartnerDef Partner(string id) => Partners.FirstOrDefault(x => x.Id == id);
         public List<ScenarioDef> Scenarios = new List<ScenarioDef>();
+        public List<IsaDef> Isas = new List<IsaDef>();
+        public List<PolicyDef> Policies = new List<PolicyDef>();
+        public List<ToolMakerDef> Tools = new List<ToolMakerDef>();
+        public IsaDef Isa(string id) => Isas.FirstOrDefault(x => x.Id == id);
 
         public FoundryDef Foundry(string id) => Foundries.FirstOrDefault(x => x.Id == id);
         public ClientDef Client(string id) => Clients.FirstOrDefault(x => x.Id == id);
@@ -185,7 +194,8 @@ namespace SiliconeTycoon.Sim
 
         public static GameData FromJson(string nodesJson, string locationsJson, string blocksJson = null, string packagesJson = null,
             string segmentsJson = null, string customersJson = null, string rivalsJson = null, string eventsJson = null,
-            string foundriesJson = null, string clientsJson = null, string partnersJson = null, string scenariosJson = null)
+            string foundriesJson = null, string clientsJson = null, string partnersJson = null, string scenariosJson = null,
+            string isasJson = null, string policiesJson = null, string toolsJson = null)
         {
             var d = new GameData
             {
@@ -201,6 +211,9 @@ namespace SiliconeTycoon.Sim
                 Clients = clientsJson == null ? new List<ClientDef>() : JsonSerializer.Deserialize<List<ClientDef>>(clientsJson, SimJson.Data),
                 Partners = partnersJson == null ? new List<PartnerDef>() : JsonSerializer.Deserialize<List<PartnerDef>>(partnersJson, SimJson.Data),
                 Scenarios = scenariosJson == null ? new List<ScenarioDef>() : JsonSerializer.Deserialize<List<ScenarioDef>>(scenariosJson, SimJson.Data),
+                Isas = isasJson == null ? new List<IsaDef>() : JsonSerializer.Deserialize<List<IsaDef>>(isasJson, SimJson.Data),
+                Policies = policiesJson == null ? new List<PolicyDef>() : JsonSerializer.Deserialize<List<PolicyDef>>(policiesJson, SimJson.Data),
+                Tools = toolsJson == null ? new List<ToolMakerDef>() : JsonSerializer.Deserialize<List<ToolMakerDef>>(toolsJson, SimJson.Data),
             };
             var problems = d.Validate();
             if (problems.Count > 0) throw new InvalidOperationException("Game data problems:\n" + string.Join("\n", problems));
@@ -213,7 +226,8 @@ namespace SiliconeTycoon.Sim
             string Read(string name) => System.IO.File.ReadAllText(System.IO.Path.Combine(folder, name));
             return FromJson(Read("nodes.json"), Read("locations.json"), Read("blocks.json"), Read("packages.json"),
                 Read("segments.json"), Read("customers.json"), Read("rivals.json"),
-                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"), Optional("partners.json"), Optional("scenarios.json"));
+                Optional("events.json"), Optional("foundries.json"), Optional("clients.json"), Optional("partners.json"), Optional("scenarios.json"),
+                Optional("isas.json"), Optional("policies.json"), Optional("tools.json"));
             string Optional(string name) => System.IO.File.Exists(System.IO.Path.Combine(folder, name)) ? Read(name) : null;
         }
 
@@ -265,10 +279,13 @@ namespace SiliconeTycoon.Sim
                 if (x.MinClock != null && !Curves.Valid(x.MinClock)) p.Add($"{x.Id}: MinClock must be [[year, MHz], ...]");
             }
             foreach (var seg in Segments)
-            {
-                double shares = Customers.Where(x => x.SegmentId == seg.Id).Sum(x => x.Share);
-                if (shares + seg.OpenShare > 1.0001) p.Add($"{seg.Id}: customer shares plus OpenShare exceed 100%");
-            }
+                for (int year = Calendar.StartYear; year <= 2030; year++)
+                {
+                    double shares = Customers.Where(x => x.SegmentId == seg.Id && x.Active(year)).Sum(x => x.Share);
+                    if (shares + seg.OpenShare > 1.0001) { p.Add($"{seg.Id}: customer shares plus OpenShare exceed 100% in {year}"); break; }
+                }
+            foreach (var x in Customers)
+                if (x.InHouse != null && !Curves.Valid(x.InHouse)) p.Add($"{x.Id}: InHouse must be [[year, share], ...]");
             foreach (var x in Rivals)
             {
                 if (x.PriceFactor <= 0 || x.StartShare <= 0 || x.StartShare > 1 || x.Engineers <= 0) p.Add($"{x.Id}: bad price factor, start share or engineers");
@@ -305,10 +322,36 @@ namespace SiliconeTycoon.Sim
                 foreach (var f in x.Fabs)
                     if (Node(f.NodeId) == null || Location(f.LocationId) == null || Node(f.NodeId).Year > x.Year) p.Add($"{x.Id}: bad fab {f.NodeId} at {f.LocationId}");
                 foreach (var c in x.Chips) if (Segment(c.SegmentId) == null) p.Add($"{x.Id}: unknown segment {c.SegmentId}");
+                foreach (var id in x.Licenses) if (Isa(id) == null) p.Add($"{x.Id}: unknown instruction set {id}");
                 foreach (var g in x.Goals) if (g.Kind == GoalKind.Share && Segment(g.SegmentId) == null) p.Add($"{x.Id}: a share goal needs a segment");
             }
             foreach (var x in Partners)
                 if (x.Reach <= 0 || x.Reach > 1 || x.MinMargin < 0 || x.MinMargin >= 1 || x.PriceFactor <= 0) p.Add($"{x.Id}: bad reach, margin or price factor");
+            foreach (var g in Isas.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate instruction set id {g.Key}");
+            foreach (var x in Isas)
+            {
+                if (x.OwnerId != null && Rival(x.OwnerId) == null) p.Add($"{x.Id}: unknown owner {x.OwnerId}");
+                if (x.Royalty < 0 || x.Royalty >= 1 || x.Fee < 0) p.Add($"{x.Id}: bad fee or royalty");
+                if (x.Id.StartsWith(Sim.Isas.OwnPrefix)) p.Add($"{x.Id}: ids starting {Sim.Isas.OwnPrefix} are reserved");
+            }
+            foreach (var x in Rivals)
+            {
+                if (x.Isa != null && (Isa(x.Isa) == null || Isa(x.Isa).Platform)) p.Add($"{x.Id}: unknown instruction set {x.Isa}");
+                if (x.Platform != null && (Isa(x.Platform) == null || !Isa(x.Platform).Platform)) p.Add($"{x.Id}: unknown platform {x.Platform}");
+            }
+            foreach (var x in Segments) if (x.SoftwareWeight < 0 || x.SoftwareWeight > 1) p.Add($"{x.Id}: SoftwareWeight must be 0-1");
+            foreach (var g in Policies.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate policy id {g.Key}");
+            foreach (var x in Policies)
+            {
+                if (x.Year < Calendar.StartYear || x.Month < 1 || x.Month > 12 || x.EndYear < x.Year) p.Add($"{x.Id}: bad dates");
+                foreach (var id in x.Locations) if (Location(id) == null) p.Add($"{x.Id}: unknown location {id}");
+                foreach (var id in x.Segments) if (Segment(id) == null) p.Add($"{x.Id}: unknown segment {id}");
+                if (x.Rate < 0 || x.Rate > 1) p.Add($"{x.Id}: Rate must be 0-1");
+                if ((x.Kind == PolicyKind.ExportControl || x.Kind == PolicyKind.ToolControl) && x.MaxNm <= 0) p.Add($"{x.Id}: a control needs MaxNm");
+            }
+            foreach (var g in Tools.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate tool maker id {g.Key}");
+            foreach (var x in Tools)
+                if (!Curves.Valid(x.Supply) || x.MaxNm <= 0 || x.WafersPerTool <= 0 || x.OthersShare < 0 || x.OthersShare >= 1) p.Add($"{x.Id}: bad supply, MaxNm, wafers per tool or share");
             foreach (var g in Events.GroupBy(x => x.Id).Where(g => g.Count() > 1)) p.Add($"Duplicate event id {g.Key}");
             foreach (var e in Events)
             {

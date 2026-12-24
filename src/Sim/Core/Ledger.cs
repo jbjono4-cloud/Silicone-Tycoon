@@ -37,6 +37,8 @@ namespace SiliconeTycoon.Sim
         public const string Royalties = "Patent royalties";
         public const string Legal = "Legal costs and damages";
         public const string Investments = "Gain or loss on investments";
+        public const string IsaLicenses = "Instruction set licenses";
+        public const string Software = "Software and developer support";
         /// <summary>Your own chips used by another division (memory on your graphics cards): income for one, cost for the other, nothing for the company.</summary>
         public const string Transfers = "Internal transfers";
     }

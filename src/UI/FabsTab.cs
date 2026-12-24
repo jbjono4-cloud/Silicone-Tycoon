@@ -128,6 +128,9 @@ namespace SiliconeTycoon.UI
             if (q.Subsidy > 0) quoteBox.AddChild(Ui.Row("Government grants", "−" + Format.Money(q.Subsidy), Ui.Ok));
             quoteBox.AddChild(Ui.Row("You pay", Format.Money(q.NetCapex), null, 15));
             quoteBox.AddChild(Ui.Row("Build time", $"{q.BuildMonths} months, then a {q.RampMonths}-month ramp"));
+            if (q.ToolsNeeded > 0)
+                quoteBox.AddChild(Ui.Row("Scarce tools", $"{q.ToolsNeeded} needed · about {Math.Ceiling(q.ToolMonths):0} months to get them all",
+                                         q.ToolMonths > q.BuildMonths ? Ui.Warn : null));
             quoteBox.AddChild(Ui.Row("Running cost", $"{Format.Money(q.MonthlyRunning)} a month"));
             quoteBox.AddChild(Ui.Row("Process engineering (recommended)", $"{Format.Money(q.RecommendedEngineering)} a month"));
             quoteBox.AddChild(Ui.Row("Wafer materials", $"{Format.Money(q.WaferCost)} a wafer"));
@@ -208,6 +211,9 @@ namespace SiliconeTycoon.UI
                 row.AddChild(Ui.L($"{f.BuildWeeksLeft / Calendar.WeeksPerMonth} months left · {Format.Big(f.CapexPaid)} of {Format.Big(f.Capex)} paid", 13, Ui.Muted));
                 b.AddChild(row);
                 b.AddChild(Ui.L($"{f.Capacity:N0} wafer starts a month when finished.", 13, Ui.Muted));
+                if (f.ToolsNeeded > 0)
+                    b.AddChild(Ui.L($"{f.ToolsReceived} of {f.ToolsNeeded} {D.Tools.FirstOrDefault(t => t.Id == f.ToolId)?.ToolName ?? "tools"} delivered" +
+                                    (f.WaitingForTools ? ": the building is finished, the line waits for the rest." : "."), 13, f.WaitingForTools ? Ui.Warn : Ui.Muted));
                 b.AddChild(CloseRow(f));
                 return card;
             }

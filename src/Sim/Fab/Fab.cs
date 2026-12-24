@@ -81,6 +81,10 @@ namespace SiliconeTycoon.Sim
         public int ExpandWeeksTotal;
         public int ExpandWeeksLeft;
         public int BuildWeeksLeft;
+        /// <summary>Scarce tools the fab's node needs (see <see cref="Policies"/>): which, how many, how many delivered.</summary>
+        public string ToolId;
+        public int ToolsNeeded, ToolsReceived;
+        public bool WaitingForTools;
         public int OrderedTick;
 
         public int RunningWeeks;
@@ -164,6 +168,9 @@ namespace SiliconeTycoon.Sim
         public int BuildMonths;
         public int RampMonths;
         public string Problem;
+        /// <summary>Scarce tools the node needs and roughly how long you'll wait for them.</summary>
+        public int ToolsNeeded;
+        public double ToolMonths;
     }
 
     /// <summary>Building and running fabs: construction, ramp, learning, wafer starts and lot yields.</summary>
@@ -213,7 +220,13 @@ namespace SiliconeTycoon.Sim
             double infl = s.Inflation;
             double capexReal = n.FabCostPer1000 * Math.Pow(Math.Max(capacity, 1) / 1000.0, 0.85) * (0.85 + 0.15 * l.LabourIndex);
             q.Capex = capexReal * infl;
-            q.Subsidy = q.Capex * Math.Min(0.6, l.Subsidy + Events.ExtraSubsidy(s, l.Id));
+            q.Subsidy = q.Capex * Math.Min(0.6, l.Subsidy + Events.ExtraSubsidy(s, l.Id) + Policies.FabSubsidy(d, s, l.Id));
+            var tool = Policies.ToolFor(d, n);
+            if (tool != null)
+            {
+                q.ToolsNeeded = Policies.ToolsNeeded(d, tool, n, capacity);
+                q.ToolMonths = Policies.MonthsForTools(d, s, nodeId, capacity);
+            }
             q.NetCapex = q.Capex - q.Subsidy;
             q.MonthlyRunning = capexReal * infl * RunningShare * RunningFactor(l);
             q.WaferCost = n.WaferCost * infl * WaferFactor(l) * Events.MaterialsFactor(s);
@@ -224,6 +237,7 @@ namespace SiliconeTycoon.Sim
             if (!s.NodeReady(nodeId)) q.Problem = $"The {n.Name} process isn't ready yet.";
             else if (s.Year < l.From || s.Year > l.To) q.Problem = $"You can't build a fab in {l.Name} in {s.Year}.";
             else if (capacity < MinCapacity || capacity > MaxCapacity) q.Problem = $"Capacity must be between {MinCapacity:N0} and {MaxCapacity:N0} wafer starts a month.";
+            else if (Policies.ToolBan(d, s, locationId, n) is PolicyDef ban) q.Problem = $"{ban.Name}: the tools for {n.Name} can't be shipped to {l.Name}.";
             return q;
         }
 
@@ -254,8 +268,10 @@ namespace SiliconeTycoon.Sim
                 PlannedStarts = capacity,
             };
             s.Fabs.Add(f);
+            Policies.OrderTools(d, s, f);
             string grant = q.Subsidy > 0 ? $" Government grants cover {Format.Big(q.Subsidy)}." : "";
-            s.Log($"Construction starts on {f.Name}: {capacity:N0} wafers a month, {Format.Big(q.NetCapex)} over {q.BuildMonths} months.{grant}", 1);
+            string tools = f.ToolsNeeded > 0 ? $" It needs {f.ToolsNeeded} {d.Tools.First(t => t.Id == f.ToolId).ToolName}: expect them in about {Math.Ceiling(q.ToolMonths):0} months." : "";
+            s.Log($"Construction starts on {f.Name}: {capacity:N0} wafers a month, {Format.Big(q.NetCapex)} over {q.BuildMonths} months.{grant}{tools}", 1);
             return null;
         }
 
@@ -460,6 +476,7 @@ namespace SiliconeTycoon.Sim
             f.BuildWeeksTotal = q.BuildMonths * Calendar.WeeksPerMonth;
             f.BuildWeeksLeft = f.BuildWeeksTotal;
             f.OrderedTick = s.Tick;
+            Policies.OrderTools(d, s, f);
             f.RunningWeeks = 0;
             f.Learning = 0;
             f.StartsThisMonth = 0;
@@ -576,6 +593,19 @@ namespace SiliconeTycoon.Sim
             {
                 f.BuildWeeksLeft--;
                 if (f.BuildWeeksLeft > 0) return;
+                if (!f.External && f.ToolsReceived < f.ToolsNeeded)
+                {
+                    // the building is ready; the scarce tools aren't all here yet
+                    f.BuildWeeksLeft = 1;
+                    if (!f.WaitingForTools)
+                    {
+                        f.WaitingForTools = true;
+                        var t = d.Tools.FirstOrDefault(x => x.Id == f.ToolId);
+                        s.Log($"{f.Name} is built but waiting for {f.ToolsNeeded - f.ToolsReceived} more {t?.ToolName ?? "tools"}: the maker ships them as fast as it can.", 2);
+                    }
+                    return;
+                }
+                f.WaitingForTools = false;
                 if (f.External)
                 {
                     f.Stage = FabStage.Running;

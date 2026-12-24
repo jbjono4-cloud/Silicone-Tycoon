@@ -45,6 +45,14 @@ namespace SiliconeTycoon.Sim
             ["3d"] = "3D rendering",
             ["flash"] = "flash memory cells",
             ["flash-if"] = "flash interface",
+            ["multicore"] = "several cores",
+            ["shaders"] = "programmable shaders",
+            ["gpgpu"] = "general-purpose GPU compute",
+            ["raytracing"] = "ray-tracing hardware",
+            ["tensor"] = "tensor (matrix) units",
+            ["hbm"] = "high-bandwidth memory",
+            ["modem"] = "cellular modem",
+            ["d2d"] = "die-to-die link",
         };
 
         public static bool Known(string id) => id != null && names.ContainsKey(id);

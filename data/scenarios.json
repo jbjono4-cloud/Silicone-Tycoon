@@ -13,8 +13,8 @@
    "Text": "1984: you take over Cascade Memories, an American DRAM maker. Japanese makers are about to flood the market, and the Koreans are coming. Stay in memory and keep a real share of the 1M generation.",
    "EndYear": 1989, "Goals": [{"Kind": "Survive"}, {"Kind": "Share", "SegmentId": "dram1m", "Value": 0.1}]},
 
-  {"Id": "second_source", "Name": "The second source", "Year": 1985, "StartType": "Fabless", "Cash": 8000000, "Engineers": 20, "Rep": 0.05,
-   "Text": "1985: PC makers want a second supplier for their processors. You have twenty engineers, no fab and a few million dollars. Rent wafers, design well and take a share of the PC market.",
+  {"Id": "second_source", "Name": "The second source", "Year": 1985, "StartType": "Fabless", "Cash": 8000000, "Engineers": 20, "Rep": 0.05, "Licenses": ["m86"],
+   "Text": "1985: PC makers want a second supplier for their processors. You have twenty engineers, no fab, a few million dollars and a license to Meridian's 86 instruction set, the one all PC software runs on. Rent wafers, design well and take a share of the PC market.",
    "EndYear": 1992, "Goals": [{"Kind": "Share", "SegmentId": "pc", "Value": 0.1}, {"Kind": "Revenue", "Value": 30000000}]},
 
   {"Id": "pure_play", "Name": "Pure play", "Year": 1987, "StartType": "Foundry", "Cash": 15000000, "Engineers": 6, "Rep": 0.1,
@@ -24,5 +24,27 @@
 
   {"Id": "accelerated", "Name": "Graphics accelerated", "Year": 1990, "StartType": "Fabless", "Cash": 6000000, "Engineers": 25, "Rep": 0.05,
    "Text": "1990: windowed desktops are coming to every PC, and they need graphics accelerators. A fabless start-up with twenty-five engineers: design the chips, sign the board makers, own the card market.",
-   "EndYear": 1995, "Goals": [{"Kind": "Share", "SegmentId": "cards", "Value": 0.15}]}
+   "EndYear": 1995, "Goals": [{"Kind": "Share", "SegmentId": "cards", "Value": 0.15}]},
+  {"Id": "after_the_boom", "Name": "After the boom", "Year": 2000, "Month": 3, "StartType": "Integrated", "Cash": 120000000, "Engineers": 300, "Rep": 0.3, "Licenses": ["m86"],
+   "Text": "March 2000: you're the number-two PC processor maker, with a license to the 86 instruction set, a 180 nm fab in Texas and chips for PCs and servers. The internet bubble is about to burst. Survive it, then win servers with 64-bit and multi-core chips.",
+   "Fabs": [{"NodeId": "n180nm", "LocationId": "us_tx", "Capacity": 6000, "LearningMonths": 12, "AgeMonths": 9}],
+   "Chips": [{"SegmentId": "pc"}, {"SegmentId": "server"}],
+   "EndYear": 2006, "Goals": [{"Kind": "Survive"}, {"Kind": "Revenue", "Value": 400000000}, {"Kind": "Share", "SegmentId": "server", "Value": 0.15}]},
+
+  {"Id": "pocket_computer", "Name": "The pocket computer", "Year": 2007, "StartType": "Fabless", "Cash": 60000000, "Engineers": 150, "Rep": 0.1, "Licenses": ["qrisc"],
+   "Text": "2007: a phone that's really a computer has just been unveiled, and every phone maker will want an application processor. A fabless designer with a Quorum RISC license and 150 engineers: build the chips the smartphone runs on.",
+   "EndYear": 2013, "Goals": [{"Kind": "Share", "SegmentId": "mobile", "Value": 0.15}, {"Kind": "Revenue", "Value": 300000000}]},
+
+  {"Id": "leading_edge", "Name": "The leading edge", "Year": 2014, "StartType": "Foundry", "Cash": 400000000, "Engineers": 40, "Rep": 0.25,
+   "Text": "2014: the world's chip designers want FinFETs, and only a few foundries can make them. You run a Taiwanese foundry with a big 22 nm fab. Get to 7 nm and beyond, find the EUV scanners, and make everyone's leading-edge chips.",
+   "Fabs": [{"NodeId": "n22nm", "LocationId": "tw", "Capacity": 20000, "LearningMonths": 18, "AgeMonths": 12}],
+   "EndYear": 2022, "Goals": [{"Kind": "FoundryRevenue", "Value": 1000000000}, {"Kind": "Survive"}]},
+
+  {"Id": "red_line", "Name": "The red line", "Year": 2020, "TakeOver": "zhonghe", "Cash": 300000000,
+   "Text": "2020: you run Zhonghe Semiconductor, China's national champion. The US is cutting you off from EUV scanners and from selling advanced chips abroad, and Beijing is paying for new fabs. Make the most of 7 nm and keep growing.",
+   "EndYear": 2026, "Goals": [{"Kind": "Survive"}, {"Kind": "Revenue", "Value": 300000000}]},
+
+  {"Id": "gold_rush", "Name": "The AI gold rush", "Year": 2022, "Month": 12, "StartType": "Fabless", "Cash": 250000000, "Engineers": 400, "Rep": 0.1,
+   "Text": "December 2022: a chatbot has the world's attention and every data centre wants AI accelerators. Prism owns the market and its software. A fabless start-up with 400 engineers: build accelerators, fund the software to run on them, and take a share.",
+   "EndYear": 2026, "Goals": [{"Kind": "Share", "SegmentId": "ai", "Value": 0.08}, {"Kind": "Survive"}]}
 ]

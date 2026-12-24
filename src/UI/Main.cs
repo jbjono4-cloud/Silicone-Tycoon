@@ -24,7 +24,8 @@ namespace SiliconeTycoon.UI
         Control startScreen, gameScreen;
         TabContainer tabs;
         readonly List<GameTab> tabList = new List<GameTab>();
-        Label dateL, cashL, repL, nameL;
+        Label dateL, cashL, repL, nameL, tutorialL;
+        HBoxContainer tutorialRow;
         Button alertBtn;
         Button[] speedBtns;
         PanelContainer toast;
@@ -87,7 +88,8 @@ namespace SiliconeTycoon.UI
             ReadText("res://data/blocks.json"), ReadText("res://data/packages.json"),
             ReadText("res://data/segments.json"), ReadText("res://data/customers.json"), ReadText("res://data/rivals.json"),
             ReadText("res://data/events.json"), ReadText("res://data/foundries.json"), ReadText("res://data/clients.json"),
-            ReadText("res://data/partners.json"), ReadText("res://data/scenarios.json"));
+            ReadText("res://data/partners.json"), ReadText("res://data/scenarios.json"),
+            ReadText("res://data/isas.json"), ReadText("res://data/policies.json"), ReadText("res://data/tools.json"));
 
         // ================= start menu =================
         void ShowStart()
@@ -135,7 +137,7 @@ namespace SiliconeTycoon.UI
                 rivalHolder.AddChild(Ui.Options(cands.Select(r => $"{r.Name} ({r.Country})").ToArray(), cands.FindIndex(r => r.Id == takeRival), i => takeRival = cands[i].Id));
             }
             takeRow.AddChild(Ui.L("Year", 13, Ui.Muted));
-            takeRow.AddChild(Ui.Spin(Calendar.StartYear, 1995, 1, takeYear, v => { takeYear = (int)v; FillRivals(); }));
+            takeRow.AddChild(Ui.Spin(Calendar.StartYear, 2025, 1, takeYear, v => { takeYear = (int)v; FillRivals(); }));
             takeRow.AddChild(Ui.L("Company", 13, Ui.Muted));
             takeRow.AddChild(rivalHolder);
             FillRivals();
@@ -167,6 +169,33 @@ namespace SiliconeTycoon.UI
             eventRow.AddChild(Ui.L("Earthquakes, fires, strikes, recessions, booms... (Off also skips history's oil shocks and recessions.)", 12, Ui.Muted));
             box.AddChild(eventRow);
 
+            var diffs = Enum.GetValues(typeof(Difficulty)).Cast<Difficulty>().ToList();
+            var difficulty = Difficulty.Normal;
+            var diffRow = Ui.H(10);
+            diffRow.AddChild(Ui.L("Difficulty", 13, Ui.Muted));
+            var diffText = Ui.Wrap(Difficulties.Describe(difficulty), 12, Ui.Muted);
+            diffRow.AddChild(Ui.Options(diffs.Select(x => x.ToString()).ToArray(), diffs.IndexOf(difficulty), i => { difficulty = diffs[i]; diffText.Text = Difficulties.Describe(difficulty); }));
+            diffRow.AddChild(diffText);
+            box.AddChild(diffRow);
+
+            var endYears = new[] { (name: $"End of {Legacy.DefaultEndYear}, then play on", year: Legacy.DefaultEndYear), (name: "End of 2000", year: 2000), (name: "End of 1990", year: 1990), (name: "Never", year: 0) };
+            int endIdx = 0;
+            bool sandbox = false, tutorial = true;
+            var endRow = Ui.H(10);
+            endRow.AddChild(Ui.L("Final year", 13, Ui.Muted));
+            endRow.AddChild(Ui.Options(endYears.Select(x => x.name).ToArray(), 0, i => endIdx = i));
+            endRow.AddChild(Ui.L("Your legacy is scored then.", 12, Ui.Muted));
+            var sandboxBox = new CheckBox { Text = "Sandbox (can't go bankrupt, no score)" };
+            sandboxBox.Toggled += on => sandbox = on;
+            endRow.AddChild(sandboxBox);
+            var tutorialBox = new CheckBox { Text = "Guided first steps", ButtonPressed = true };
+            tutorialBox.Toggled += on => tutorial = on;
+            endRow.AddChild(tutorialBox);
+            box.AddChild(endRow);
+            var fame = HallOfFame();
+            if (fame.Count > 0)
+                box.AddChild(Ui.Wrap("Hall of fame: " + string.Join(" · ", fame.Take(5).Select(f => $"{f.Name} {f.Score:N0} ({f.Title}, {f.Difficulty}, {f.Year})")), 12, Ui.Muted));
+
             var starts = new[]
             {
                 (type: StartType.Integrated, name: "Integrated", text: "Design chips and build your own fabs: the 10 µm process, $6M and six engineers."),
@@ -186,16 +215,28 @@ namespace SiliconeTycoon.UI
             {
                 ulong seed = ulong.TryParse(seedEdit.Text.Trim(), out var v) ? v : 1;
                 double rate = rates[rateIdx].rate;
+                int endYear = endYears[endIdx].year;
+                GameState s = null;
                 if (mode == 0)
-                    StartGame(Simulation.NewGame(D, new NewGameOptions { CompanyName = nameEdit.Text, Seed = seed, EventRate = rate, StartType = starts[startIdx].type }));
+                    s = Simulation.NewGame(D, new NewGameOptions
+                    {
+                        CompanyName = nameEdit.Text, Seed = seed, EventRate = rate, StartType = starts[startIdx].type,
+                        Difficulty = difficulty, Sandbox = sandbox, EndYear = endYear, Tutorial = tutorial,
+                    });
                 else if (mode <= D.Scenarios.Count)
-                    StartGame(Scenarios.Start(D, D.Scenarios[mode - 1], nameEdit.Text, seed, rate));
+                {
+                    s = Scenarios.Start(D, D.Scenarios[mode - 1], nameEdit.Text, seed, rate, difficulty);
+                    s.Sandbox = sandbox;
+                    s.EndYear = endYear == 0 ? 0 : Math.Max(endYear, D.Scenarios[mode - 1].EndYear);
+                }
                 else if (takeRival != null)
-                    StartGame(Simulation.NewGame(D, new NewGameOptions
+                    s = Simulation.NewGame(D, new NewGameOptions
                     {
                         CompanyName = nameEdit.Text, Seed = seed, EventRate = rate, StartYear = takeYear, StartingCash = 10_000_000,
                         StartAdjustments = false, SeedWorld = takeYear > Calendar.StartYear, TakeOverRivalId = takeRival,
-                    }));
+                        Difficulty = difficulty, Sandbox = sandbox, EndYear = endYear == 0 ? 0 : Math.Max(endYear, takeYear + 5),
+                    });
+                if (s != null) StartGame(s);
             });
             row.AddChild(go);
             modeRow.AddChild(Ui.Options(modes.ToArray(), 0, i =>
@@ -218,10 +259,53 @@ namespace SiliconeTycoon.UI
             MoveChild(startScreen, 1);
         }
 
+        // ================= legacy and hall of fame =================
+        const string FamePath = "user://halloffame.json";
+        bool finishShown;
+
+        sealed class FameEntry
+        {
+            public string Name { get; set; }
+            public double Score { get; set; }
+            public string Title { get; set; }
+            public string Difficulty { get; set; }
+            public int Year { get; set; }
+        }
+
+        static string LegacyText(LegacyScore sc)
+        {
+            if (sc == null) return "";
+            var lines = sc.Parts.Select(p => $"{p.Part}: {p.Points:N0}  ({p.Detail})").ToList();
+            lines.Add(sc.Factor == 0 ? "Sandbox: no score." : $"× {sc.Factor:0.##} for the difficulty{(sc.WentUnder ? " and going under" : "")}");
+            lines.Add($"Legacy: {sc.Total:N0} points. {sc.Title}.");
+            return string.Join("\n", lines);
+        }
+
+        static List<FameEntry> HallOfFame()
+        {
+            try
+            {
+                if (!FileAccess.FileExists(FamePath)) return new List<FameEntry>();
+                return System.Text.Json.JsonSerializer.Deserialize<List<FameEntry>>(FileAccess.GetFileAsString(FamePath)) ?? new List<FameEntry>();
+            }
+            catch { return new List<FameEntry>(); }
+        }
+
+        void RecordFame(LegacyScore sc)
+        {
+            if (S == null || sc == null || S.Sandbox) return;
+            var list = HallOfFame();
+            list.Add(new FameEntry { Name = S.CompanyName, Score = sc.Total, Title = sc.Title, Difficulty = S.Difficulty.ToString(), Year = sc.Year });
+            list = list.OrderByDescending(x => x.Score).Take(20).ToList();
+            using var f = FileAccess.Open(FamePath, FileAccess.ModeFlags.Write);
+            f?.StoreString(System.Text.Json.JsonSerializer.Serialize(list));
+        }
+
         // ================= game screen =================
         void StartGame(GameState s)
         {
             S = s;
+            finishShown = s.Finished;
             shownDecisions.Clear();
             foreach (var x in S.Decisions) shownDecisions.Add(x.Id);
             CloseDecision();
@@ -262,6 +346,14 @@ namespace SiliconeTycoon.UI
             top.AddChild(Ui.Btn("Save", SaveToFile));
             top.AddChild(Ui.Btn("Menu", () => { SaveToFile(); ShowStart(); }));
             root.AddChild(top);
+
+            // the guided first steps, while they're on
+            tutorialRow = Ui.H(10);
+            tutorialL = Ui.Wrap("", 13, Ui.Accent);
+            tutorialL.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            tutorialRow.AddChild(tutorialL);
+            tutorialRow.AddChild(Ui.Btn("Skip the tutorial", () => { Tutorial.Skip(S); RefreshTop(); }));
+            root.AddChild(tutorialRow);
 
             tabs = new TabContainer();
             tabs.SizeFlagsVertical = SizeFlags.ExpandFill;
@@ -383,10 +475,20 @@ namespace SiliconeTycoon.UI
             {
                 SetSpeed(0);
                 WriteSave(GameOverPath, quiet: true);
-                var d = new AcceptDialog { Title = "The end", DialogText = S.EndText, OkButtonText = "Back to menu" };
+                RecordFame(S.Legacy.Final);
+                var d = new AcceptDialog { Title = "The end", DialogText = S.EndText + "\n\n" + LegacyText(S.Legacy.Final), OkButtonText = "Back to menu" };
                 d.Confirmed += () => ShowStart();
                 AddChild(d);
-                d.PopupCentered(new Vector2I(520, 200));
+                d.PopupCentered(new Vector2I(620, 420));
+            }
+            else if (S.Finished && !finishShown)
+            {
+                finishShown = true;
+                SetSpeed(0);
+                RecordFame(S.Legacy.Final);
+                var d = new AcceptDialog { Title = $"The end of {S.EndYear}", DialogText = LegacyText(S.Legacy.Final), OkButtonText = "Play on" };
+                AddChild(d);
+                d.PopupCentered(new Vector2I(620, 420));
             }
         }
 
@@ -455,6 +557,12 @@ namespace SiliconeTycoon.UI
             cashL.Text = Format.Money(S.Cash) + (S.Ledger.Debt > 0 ? $"  (debt {Format.Big(S.Ledger.Debt)})" : "");
             cashL.AddThemeColorOverride("font_color", S.Cash < 0 ? Ui.Bad : Ui.Fg);
             repL.Text = $"Reputation {S.Rep * 100:+0;-0;0} ({GameState.RepWord(S.Rep)})";
+            var step = Tutorial.Current(S);
+            if (tutorialRow != null)
+            {
+                tutorialRow.Visible = step != null;
+                if (step != null) tutorialL.Text = $"Getting started ({S.TutorialStep + 1} of {Tutorial.Steps.Length}): {step.Title}. {step.Hint}";
+            }
             if (Calendar.WeekInMonth(S.Tick) == 0 || speed == 0)
             {
                 var alerts = Advisor.Alerts(D, S);

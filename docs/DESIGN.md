@@ -45,3 +45,10 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 15 | Patents and licensing: filing, inventors, royalties both ways, lawsuits (settle or fight), injunctions, exclusivity and designing around | Done |
 | 16 | Stock market: IPO, monthly share prices, offerings, buybacks, dividends, founder stake and net worth, hostile bids, stakes in and tender offers for rivals, merging subsidiaries back | Done |
 | 17 | 1995 to today: nodes to 2 nm, multi-core, mobile and server processors, GPUs and AI accelerators, DRAM to 16G and NAND to 512G, modern packages and coolers, the reticle limit, AGP/PCIe cards with GDDR, history to the AI boom | Done |
+| 18 | Leakage power: per-node static power, temperature feedback and thermal runaway, power gating, leakage-aware clock caps and bin power | Done |
+| 19 | Chiplets: die-to-die links, linked compute and graphics companions at their own clock and link efficiency, past-the-reticle packages, the design house adding block copies | Done |
+| 20 | Instruction sets and software ecosystems: ISAs and GPU platforms, owners' licensing terms and years, open ISAs, installed software base by market, funding software, licensing your own to rivals | Done |
+| 21 | Governments and equipment: subsidies, tariffs in contract bids, export controls (contracts barred, open-market reach), tool controls, EUV rationing and fabs waiting for tools, a Chinese rival | Done |
+| 22 | Modern scenarios (2000, 2007, 2014, 2020, 2022), scenario start months and licenses | Done |
+| 23 | New customer types: in-house chips at cloud companies (and as custom-chip and wafer clients), semi-custom console deals with engineering fees, HBM2 and HBM3 stacks | Done |
+| 24 | Endgame: difficulty levels, sandbox, final year and legacy score, hall of fame, tutorial; headless balance runner | Done |

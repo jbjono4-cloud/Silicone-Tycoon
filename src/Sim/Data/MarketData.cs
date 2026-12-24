@@ -68,6 +68,13 @@ namespace SiliconeTycoon.Sim
         public double MaxPowerW = 2;
         /// <summary>Most package pins typical boards in this market take.</summary>
         public int MaxPins = 999;
+        /// <summary>
+        /// How much buyers care about the software a chip runs (0 none, 1 everything): a chip whose instruction set (or,
+        /// for SoftwarePlatform markets, GPU compute platform) has little software sells worse. See <see cref="Isas"/>.
+        /// </summary>
+        public double SoftwareWeight;
+        /// <summary>Software here is written for a GPU compute platform, not an instruction set.</summary>
+        public bool SoftwarePlatform;
         /// <summary>Optional [[year, watts]]: how the power buyers accept grows (as coolers and power supplies do). MaxPowerW holds before the first year.</summary>
         public double[][] PowerCurve;
         /// <summary>Optional [[year, pins]]: how many pins boards take as sockets grow. MaxPins holds before the first year.</summary>
@@ -123,6 +130,12 @@ namespace SiliconeTycoon.Sim
         /// <summary>Lowest clock its product works at, [[year, MHz], ...]; null = no clock requirement.</summary>
         public double[][] MinClock;
 
+        /// <summary>Optional [[year, share]]: how much of its own needs it designs in-house (a cloud company's own chips) rather than buys.</summary>
+        public double[][] InHouse;
+        /// <summary>Semi-custom deals (consoles): the winner builds a chip to the customer's design for a whole generation, and is paid this engineering fee (1970 dollars) up front.</summary>
+        public bool SemiCustom;
+        public double NreFee;
+        public double InHouseAt(double year) => InHouse == null ? 0 : System.Math.Clamp(Curves.At(InHouse, year), 0, 1);
         /// <summary>Pins this customer's boards take: its own limit, grown as its market's sockets grow.</summary>
         public int PinsAt(SegmentDef seg, double year) =>
             seg == null || seg.MaxPins <= 0 || seg.PinCurve == null ? MaxPins : (int)Math.Round(MaxPins * (double)seg.PinsAt(year) / seg.MaxPins);
@@ -149,6 +162,9 @@ namespace SiliconeTycoon.Sim
         public int Engineers = 8;
         public List<string> Segments = new List<string>();
         /// <summary>Royalty it charges for its patents, as a share of the revenue of chips using them.</summary>
+        /// <summary>The instruction set its processors run and the GPU compute platform its accelerators use (null: its own).</summary>
+        public string Isa;
+        public string Platform;
         public double LicenseRate = Patents.DefaultRate;
     }
 }

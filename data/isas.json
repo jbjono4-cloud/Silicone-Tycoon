@@ -1,0 +1,9 @@
+[
+  {"Id": "m86", "Name": "Meridian 86", "Year": 1971, "OwnerId": "meridian", "Licensable": true, "LicenseFrom": 1978, "LicenseUntil": 1986, "Fee": 1500000, "Royalty": 0.03, "Description": "Meridian's instruction set, from its first microprocessors. The PC's: decades of software run on it. Meridian licensed second sources while the PC makers insisted on them, then stopped."},
+  {"Id": "k68", "Name": "Kestrel 68", "Year": 1979, "OwnerId": "kestrel", "Licensable": true, "LicenseFrom": 1980, "LicenseUntil": 1995, "Fee": 600000, "Royalty": 0.02, "Description": "A clean 32-bit design from Kestrel: popular in workstations, home computers and controllers."},
+  {"Id": "vrisc", "Name": "Vectra RISC", "Year": 1986, "OwnerId": "vectra", "Licensable": true, "LicenseFrom": 1989, "Fee": 800000, "Royalty": 0.02, "Description": "Vectra's reduced instruction set for workstations and servers, licensed to anyone who'll build it."},
+  {"Id": "qrisc", "Name": "Quorum RISC", "Year": 1995, "OwnerId": "quorum", "Licensable": true, "LicenseFrom": 1995, "Fee": 250000, "Royalty": 0.015, "Description": "A small, frugal instruction set Quorum licenses to every phone and gadget maker instead of making chips in volume itself."},
+  {"Id": "rv", "Name": "Open RISC (RV)", "Year": 2015, "Description": "An open instruction set anyone can use without a license or royalty. Its software base has to be built from nothing."},
+  {"Id": "prism_compute", "Name": "Prism Compute", "Year": 2007, "OwnerId": "prism", "Platform": true, "Description": "Prism's GPU programming platform: compilers, libraries and a decade's head start in AI. Prism keeps it to its own chips."},
+  {"Id": "open_compute", "Name": "Open Compute Language", "Year": 2009, "Platform": true, "Description": "An open standard for programming accelerators. Free to use; its libraries trail the leader's."}
+]

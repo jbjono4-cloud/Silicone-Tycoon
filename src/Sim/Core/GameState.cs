@@ -53,6 +53,16 @@ namespace SiliconeTycoon.Sim
         public List<Holding> Holdings = new List<Holding>();
         public double MarketMood = 1;
         public List<PatentLicense> Licenses = new List<PatentLicense>();
+        /// <summary>Software ecosystems (see <see cref="Isas"/>): installed base by "segment|software", your instruction-set licenses, the instruction sets you own, what you charge others for yours, and rivals that use yours.</summary>
+        public Dictionary<string, double> Software = new Dictionary<string, double>();
+        public List<IsaLicense> IsaLicenses = new List<IsaLicense>();
+        public List<string> OwnedIsas = new List<string>();
+        public double OwnIsaRoyalty;
+        public Dictionary<string, string> RivalIsa = new Dictionary<string, string>();
+        public double IsaIncomeThisMonth, IsaIncomeLastMonth;
+        /// <summary>Policies already announced, and scarce tools allocated to you but not yet installed (see <see cref="Policies"/>).</summary>
+        public List<string> PoliciesAnnounced = new List<string>();
+        public Dictionary<string, double> ToolCredit = new Dictionary<string, double>();
         public Dictionary<string, double> ChipRevenue = new Dictionary<string, double>();
         public Dictionary<string, double> ChipRevenueTotal = new Dictionary<string, double>();
         public int Tick;
@@ -67,6 +77,15 @@ namespace SiliconeTycoon.Sim
         public Ledger Ledger = new Ledger();
         public int OverdrawnMonths;
         public bool GameOver;
+        /// <summary>How hard the world is, whether this is a sandbox (no going under, no score), the final year (0: none), whether it has been reached, and the legacy kept for the score.</summary>
+        public Difficulty Difficulty = Difficulty.Normal;
+        public bool Sandbox;
+        public int EndYear;
+        public bool Finished;
+        public LegacyStats Legacy = new LegacyStats();
+        /// <summary>The guided start: on or off, and the next step.</summary>
+        public bool Tutorial;
+        public int TutorialStep;
         public string EndText;
 
         public List<string> NodesReady = new List<string>();

@@ -115,5 +115,32 @@ namespace SiliconeTycoon.Sim.Tests
             Assert.Equal(sc.Goals.Count, loaded.Scenario.Goals.Count);
             Simulation.AdvanceMonths(D, loaded, 1);
         }
+    
+        [Fact]
+        public void ModernScenariosStartInTheirMonthWithTheirLicenses()
+        {
+            var boom = Scenarios.Start(D, D.Scenarios.Single(x => x.Id == "after_the_boom"), "Test Co", 1, 0);
+            Assert.Equal(Calendar.TickOf(2000, 3), boom.Tick);
+            Assert.NotNull(Isas.License(boom, "m86"));
+            Assert.Contains(boom.Designs, c => c.Isa == "m86");
+            var phone = Scenarios.Start(D, D.Scenarios.Single(x => x.Id == "pocket_computer"), "Test Co", 1, 0);
+            Assert.NotNull(Isas.License(phone, "qrisc"));
+        }
+
+        [Fact]
+        public void TakingOverZhongheBringsItsLicenseAndItsLimits()
+        {
+            var s = Scenarios.Start(D, D.Scenarios.Single(x => x.Id == "red_line"), "Test Co", 1, 0);
+            Assert.NotNull(Isas.License(s, "qrisc"));
+            Assert.Contains("can't be shipped", FabOps.Quote(D, s, "n5nm", "cn", 1000).Problem);
+        }
+
+        [Fact]
+        public void TheLeadingEdgeFoundryHasItsFab()
+        {
+            var s = Scenarios.Start(D, D.Scenarios.Single(x => x.Id == "leading_edge"), "Test Co", 1, 0);
+            Assert.Equal(StartType.Foundry, s.StartType);
+            Assert.Contains(s.Fabs, f => f.NodeId == "n22nm" && f.Capacity == 20000);
+        }
     }
 }

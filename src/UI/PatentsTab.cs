@@ -35,8 +35,74 @@ namespace SiliconeTycoon.UI
             Ui.Clear(right);
             left.AddChild(MineCard());
             left.AddChild(LicensesCard());
+            left.AddChild(IsaCard());
+            right.AddChild(SoftwareCard());
             right.AddChild(UsedCard());
             right.AddChild(LandscapeCard());
+        }
+
+        double ownRoyalty = -1, investAmount = 1;
+        int investSeg, investSw;
+
+        Control IsaCard()
+        {
+            var (card, b) = Ui.CardV("Instruction sets and platforms");
+            b.AddChild(Ui.Wrap("A chip runs an instruction set (and an accelerator a GPU compute platform). Where software matters, buyers favour the one with the most " +
+                               "software. Use your own, an open one, or license one from its owner, if it will: a fee up front and a royalty on every chip.", 12, Ui.Muted));
+            foreach (var x in D.Isas.Where(x => x.Year <= S.Year + 2))
+            {
+                b.AddChild(Ui.Title($"{x.Name}{(x.Platform ? " (GPU platform)" : "")}", 14));
+                b.AddChild(Ui.Wrap(x.Description ?? "", 12, Ui.Muted));
+                string status = Isas.PlayerOwns(S, x.Id) ? "Yours." : x.OwnerId == null ? (S.Year >= x.Year ? "Open: free to use." : $"Arrives {x.Year}.")
+                              : Isas.License(S, x.Id) is IsaLicense l ? $"Licensed: {l.Royalty:P1} royalty, {Format.Big(l.PaidTotal)} paid so far." : null;
+                if (status != null) { b.AddChild(Ui.L(status, 12, Ui.Ok)); continue; }
+                var q = Isas.QuoteLicense(D, S, x.Id);
+                if (q.Problem != null) { b.AddChild(Ui.L(q.Problem, 12, Ui.Muted)); continue; }
+                var row = Ui.H(8);
+                row.AddChild(Ui.L($"License: {Format.Big(q.Fee)} and {q.Royalty:P1} of chip revenue", 12));
+                string id = x.Id;
+                row.AddChild(Ui.Btn("Take license", () => Act(Isas.TakeLicense(D, S, id))));
+                b.AddChild(row);
+            }
+            b.AddChild(Ui.Rule());
+            b.AddChild(Ui.Title("Your own instruction set", 14));
+            if (ownRoyalty < 0) ownRoyalty = S.OwnIsaRoyalty * 100;
+            var own = Ui.H(8);
+            own.AddChild(Ui.Spin(0, Isas.MaxOwnRoyalty * 100, 0.5, ownRoyalty, v => ownRoyalty = v, "License it to rivals at ", "% royalty"));
+            own.AddChild(Ui.Btn("Set", () => Act(Isas.SetOwnRoyalty(S, ownRoyalty / 100))));
+            b.AddChild(own);
+            var users = S.RivalIsa.Where(kv => Isas.PlayerOwns(S, kv.Value)).Select(kv => Market.SupplierName(S, kv.Key)).ToList();
+            b.AddChild(Ui.L(S.OwnIsaRoyalty <= 0 ? "Kept to yourself." : users.Count == 0 ? "No rival uses it yet: they adopt it once it leads a market and theirs has little software."
+                                                                        : $"Used by {string.Join(", ", users)} · {Format.Money(S.IsaIncomeLastMonth)} last month", 12, users.Count > 0 ? Ui.Ok : Ui.Muted));
+            return card;
+        }
+
+        Control SoftwareCard()
+        {
+            var (card, b) = Ui.CardV("Software ecosystems");
+            var segs = D.Segments.Where(x => x.SoftwareWeight > 0 && x.Active(S.YearF)).ToList();
+            if (segs.Count == 0) { b.AddChild(Ui.L("No market cares about software yet.", 13, Ui.Muted)); return card; }
+            foreach (var seg in segs)
+            {
+                b.AddChild(Ui.Title($"{seg.Name} (software weighs {seg.SoftwareWeight:P0})", 14));
+                var shares = Isas.Shares(S, seg.Id);
+                if (shares.Count == 0) b.AddChild(Ui.L("No installed base yet: the first chips sold set the standard.", 12, Ui.Muted));
+                foreach (var (sw, share) in shares.Take(5))
+                    b.AddChild(Ui.Row(Isas.Name(D, S, sw), $"{share:P0} of the base · buyers rate it ×{Isas.Factor(S, seg, sw):0.00}", Isas.PlayerOwns(S, sw) || Isas.License(S, sw) != null ? Ui.Ok : null, 13));
+            }
+            b.AddChild(Ui.Rule());
+            b.AddChild(Ui.Title("Fund software", 14));
+            b.AddChild(Ui.Wrap("Compilers, operating system ports, libraries and developer programmes for an instruction set you own or license: it counts as installed base.", 12, Ui.Muted));
+            var mine = Isas.Usable(D, S, false).Concat(Isas.Usable(D, S, true)).Where(x => Isas.PlayerOwns(S, x) || Isas.License(S, x) != null).Distinct().ToList();
+            investSeg = Math.Clamp(investSeg, 0, segs.Count - 1);
+            investSw = Math.Clamp(investSw, 0, Math.Max(0, mine.Count - 1));
+            var row = Ui.H(8);
+            row.AddChild(Ui.Options(segs.Select(x => x.Name).ToArray(), investSeg, i => investSeg = i));
+            row.AddChild(Ui.Options(mine.Select(x => Isas.Name(D, S, x)).ToArray(), investSw, i => investSw = i));
+            row.AddChild(Ui.Spin(0.1, 1000, 0.1, investAmount, v => investAmount = v, "", " M (1970 $)"));
+            row.AddChild(Ui.Btn("Fund", () => Act(Isas.Invest(D, S, segs[investSeg].Id, mine[investSw], investAmount * 1_000_000 * S.Inflation))));
+            b.AddChild(row);
+            return card;
         }
 
         Control MineCard()

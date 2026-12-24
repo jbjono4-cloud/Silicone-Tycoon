@@ -338,6 +338,13 @@ namespace SiliconeTycoon.UI
             box.AddChild(Ui.Row("Die", $"{draft.DieW:0.00} × {draft.DieH:0.00} mm = {st.DieAreaMm2:0.0} mm² ({st.Utilisation:P0} used)"));
             box.AddChild(Ui.Row("Clock", $"{st.ClockMHz:0.00} MHz rated, {st.MaxClockMHz:0.00} typical"));
             box.AddChild(Ui.Row("Power", $"{st.PowerW:0.00} W (market limit {seg.PowerAt(S.YearF):0.#} W)", st.PowerW > seg.PowerAt(S.YearF) ? Ui.Bad : null));
+            if (st.ChipletDies > 0)
+                box.AddChild(Ui.Row("Chiplets", $"{st.ChipletDies} linked {(st.ChipletDies == 1 ? "die adds" : "dies add")} " +
+                                    (st.ChipletIpc > 0 ? $"{st.ChipletIpc:0.#} IPC" : "") + (st.ChipletIpc > 0 && st.ChipletGraphics > 0 ? " and " : "") +
+                                    (st.ChipletGraphics > 0 ? $"{st.ChipletGraphics:0.#} graphics units" : "") + $" ({DesignLab.LinkEfficiency(D.Package(draft.PackageId)):P0} through the link)"));
+            if (st.LeakageW > 0.005)
+                box.AddChild(Ui.Row("Switching / leakage", $"{st.DynamicW:0.00} W / {st.LeakageW:0.00} W ({st.LeakageW / Math.Max(1e-9, st.DiePowerW):P0} leakage{(st.ThermalRunaway ? ", runaway" : "")})",
+                                    st.ThermalRunaway ? Ui.Bad : st.LeakageW > 0.3 * st.DiePowerW ? Ui.Warn : null));
             if (st.PowerLimitW > 0)
                 box.AddChild(Ui.Row("Package", $"sheds {st.PowerLimitW:0.#} W with {DesignLab.CoolingName(draft.Cooling)} · silicon at {st.JunctionC:0} °C · bus {st.BusMHz:0.#} MHz",
                                     st.PowerW > st.PowerLimitW ? Ui.Bad : st.PowerW > st.PowerLimitW * 0.85 ? Ui.Warn : null));
@@ -626,6 +633,27 @@ namespace SiliconeTycoon.UI
                     Math.Max(0, coolings.IndexOf(draft.Cooling)), i => { draft.Cooling = coolings[i]; Edited(draft.UseDesignHouse); }));
                 editTools.AddChild(coolRow);
             }
+
+            if (S.Year >= DesignLab.PowerGatingYear)
+            {
+                var gate = new CheckBox { Text = $"Power gating (cuts logic leakage {DesignLab.PowerGatingCut:P0}, {DesignLab.PowerGatingEffort:P0} more design work)", ButtonPressed = draft.PowerGating };
+                gate.Toggled += on => { draft.PowerGating = on; Callable.From(() => Edited(draft.UseDesignHouse)).CallDeferred(); };
+                editTools.AddChild(gate);
+            }
+
+            // the software it runs: an instruction set for its cores, a compute platform for its shaders
+            var placed = draft.Blocks.Select(p => D.Block(p.BlockId)).Where(x => x != null).ToList();
+            void SoftwareRow(string label, bool platform, string current, Action<string> set)
+            {
+                var ids = Isas.Usable(D, S, platform);
+                var row = Ui.H(8);
+                row.AddChild(Ui.L(label, 13, Ui.Muted));
+                row.AddChild(Ui.Options(ids.Select(id => Isas.Name(D, S, id)).ToArray(), Math.Max(0, ids.IndexOf(current ?? Isas.PlayerOwn)),
+                    i => { set(ids[i] == Isas.PlayerOwn ? null : ids[i]); Edited(draft.UseDesignHouse); }));
+                editTools.AddChild(row);
+            }
+            if (placed.Any(x => x.Kind == BlockKind.Core)) SoftwareRow("Instruction set", false, draft.Isa, v => draft.Isa = v);
+            if (placed.Any(x => x.Features.Contains("gpgpu"))) SoftwareRow("Compute platform", true, draft.Platform, v => draft.Platform = v);
 
             var package = D.Package(draft.PackageId);
             if (package != null && package.MaxDies > 1)

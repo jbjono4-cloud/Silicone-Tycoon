@@ -95,6 +95,15 @@ namespace SiliconeTycoon.Sim
         public double PowerW;
         /// <summary>This die alone.</summary>
         public double DiePowerW;
+        /// <summary>The die's switching power (grows with clock) and leakage (grows with temperature, not clock).</summary>
+        public double DynamicW, LeakageW;
+        /// <summary>This die's own core throughput (Σ IPC) and graphics rate per MHz: what it lends a host die as a chiplet.</summary>
+        public double IpcSum, GraphicsRaw;
+        /// <summary>Linked chiplets in the package, and the IPC and graphics they add (scaled by their clock and the link).</summary>
+        public int ChipletDies;
+        public double ChipletIpc, ChipletGraphics;
+        /// <summary>Leakage got hotter and hotter without settling: the die can't run like this.</summary>
+        public bool ThermalRunaway;
         /// <summary>Most the package (with its cooling) can shed, and the junction temperature at the rated clock.</summary>
         public double PowerLimitW;
         public double JunctionC;
@@ -134,6 +143,8 @@ namespace SiliconeTycoon.Sim
 
         public void Add(int severity, string text) => Notes.Add(new DesignNote { Severity = severity, Text = text });
         [JsonIgnore] public string FirstError => Notes.FirstOrDefault(n => n.Severity >= 2)?.Text;
+        [JsonIgnore] public IEnumerable<string> Errors => Notes.Where(n => n.Severity >= 2).Select(n => n.Text);
+        [JsonIgnore] public IEnumerable<string> Warnings => Notes.Where(n => n.Severity == 1).Select(n => n.Text);
     }
 
     public enum DesignStage { Draft, Designing, Silicon, Validated, Released, Cancelled }
@@ -159,6 +170,11 @@ namespace SiliconeTycoon.Sim
         public List<BinDef> Bins = new List<BinDef>();
         /// <summary>Cooling shipped on the chip: more power and heat the package can take, at a price per chip.</summary>
         public ChipCooling Cooling;
+        /// <summary>Header switches that cut idle logic off from the supply (from 2008): much less leakage, a little more design work.</summary>
+        public bool PowerGating;
+        /// <summary>The instruction set the chip's cores run, and the GPU compute platform its shaders run (null: the company's own).</summary>
+        public string Isa;
+        public string Platform;
         /// <summary>
         /// Multi-chip and stacked packages: your other released chips assembled into the same package (a cache die beside a
         /// processor, a second memory die on top of the first). Each finished chip uses one of each from stock.

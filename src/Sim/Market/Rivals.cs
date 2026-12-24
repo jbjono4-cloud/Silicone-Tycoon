@@ -76,10 +76,10 @@ namespace SiliconeTycoon.Sim
                     Id = def.Id,
                     Name = def.Name,
                     Rep = def.Rep,
-                    PriceFactor = def.PriceFactor,
-                    BasePriceFactor = def.PriceFactor,
+                    PriceFactor = def.PriceFactor * Difficulties.RivalPriceFactor(s.Difficulty),
+                    BasePriceFactor = def.PriceFactor * Difficulties.RivalPriceFactor(s.Difficulty),
                     Capacity = Math.Max(MinCapacity, def.StartShare * def.Segments.Select(id => d.Segment(id)).Where(x => x != null).Sum(x => x.DemandAt(s.YearF))),
-                    NodesReady = d.Nodes.Where(n => n.Requires == null || n.Year + def.NodeLagYears <= s.YearF).Select(n => n.Id).ToList(),
+                    NodesReady = d.Nodes.Where(n => n.Requires == null || n.Year + Lag(s, def) <= s.YearF).Select(n => n.Id).ToList(),
                 };
                 r.ProductionNodes = new List<string>(r.NodesReady);
                 s.Rivals.Add(r);
@@ -96,10 +96,19 @@ namespace SiliconeTycoon.Sim
                 r.NextNodeId = null;
                 return;
             }
+            if (Policies.ToolBanFor(d, s, def.Country, next) != null)
+            {
+                r.NextNodeId = null;   // the tools for it can't be bought: stuck on this node (it tries again each year)
+                r.NextNodeDue = s.YearF + 1;
+                return;
+            }
             double slip = s.Rng.Chance(next.SlipRisk) ? s.Rng.Range(0.25, 1.5) : 0;
             r.NextNodeId = next.Id;
-            r.NextNodeDue = Math.Max(s.YearF, next.Year + def.NodeLagYears) + slip;
+            r.NextNodeDue = Math.Max(s.YearF, next.Year + Lag(s, def)) + slip;
         }
+
+        /// <summary>How far a rival trails history on new processes, after difficulty (never more than a year ahead of it).</summary>
+        static double Lag(GameState s, RivalDef def) => Math.Max(-1, def.NodeLagYears + Difficulties.RivalLagYears(s.Difficulty));
 
         static bool Serves(GameData d, GameState s, RivalState r, SegmentDef seg) => Def(d, s, r.Id)?.Segments.Contains(seg.Id) == true;
 
@@ -200,6 +209,14 @@ namespace SiliconeTycoon.Sim
                     r.ProductionNodes.Add(r.ConvertingNodeId);
                     s.Log($"{r.Name} starts production on {d.Node(r.ConvertingNodeId).Name}.", 2);
                     r.ConvertingNodeId = null;
+                }
+                if (r.NextNodeId == null && r.ConvertingNodeId == null && r.NextNodeDue > 0 && s.YearF >= r.NextNodeDue) ScheduleNextNode(d, s, r, def);
+                if (r.NextNodeId != null && r.ConvertingNodeId == null && s.YearF >= r.NextNodeDue
+                    && Policies.ToolBanFor(d, s, def.Country, d.Node(r.NextNodeId)) is PolicyDef ban)
+                {
+                    s.Log($"{ban.Name} stops {r.Name} getting the tools for {d.Node(r.NextNodeId).Name}: it stays on {ResearchedNode(d, r)?.Name ?? "its process"}.", 2);
+                    r.NextNodeId = null;
+                    r.NextNodeDue = s.YearF + 1;
                 }
                 if (r.NextNodeId != null && r.ConvertingNodeId == null && s.YearF >= r.NextNodeDue)
                 {

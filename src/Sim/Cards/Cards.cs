@@ -273,7 +273,7 @@ namespace SiliconeTycoon.Sim
             seg ??= d.Segments.FirstOrDefault(x => x.Cards);
             if (chip?.Stats == null) { st.Errors.Add("Choose a graphics chip."); return st; }
             string bin = card.Bin ?? Binning.BinsFor(chip)[0].Name;
-            if (chip.Stats.GraphicsUnits <= 0) st.Errors.Add($"The {chip.Name} has no graphics unit.");
+            if (chip.Stats.GraphicsUnits <= 0 && chip.Stats.ChipletGraphics <= 0) st.Errors.Add($"The {chip.Name} has no graphics unit.");
             if (card.VramChips < 1) st.Errors.Add("A card needs video memory.");
             if (!DensitiesAt(d, year).Contains(card.VramDensityK)) st.Errors.Add($"{card.VramDensityK}K memory chips aren't available in {s.Year}.");
             if (year < SlotYear(card.Bus)) st.Errors.Add($"The {SlotName(card.Bus)} slot arrives in {SlotYear(card.Bus)}.");

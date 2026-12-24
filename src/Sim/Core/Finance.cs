@@ -21,7 +21,7 @@ namespace SiliconeTycoon.Sim
 
         /// <summary>The rate a new loan would carry: base rate plus a spread that falls with reputation.</summary>
         public static double InterestRate(GameState s) =>
-            Calendar.Lerp(BaseRate, s.YearF) + 0.02 + 0.04 * Math.Clamp(1.25 - s.RepFactor, 0, 1);
+            Math.Max(0.01, Calendar.Lerp(BaseRate, s.YearF) + 0.02 + 0.04 * Math.Clamp(1.25 - s.RepFactor, 0, 1) + Difficulties.InterestExtra(s.Difficulty));
 
         public static double LoanLimit(GameState s)
         {

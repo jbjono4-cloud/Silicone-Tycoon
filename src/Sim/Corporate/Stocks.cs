@@ -211,6 +211,7 @@ namespace SiliconeTycoon.Sim
             {
                 double yours = e.YourShares * x.Value;
                 e.YourWealth += yours;
+                Legacy.Judge(d, s, wentUnder: false);   // sold, not failed: your fortune counts
                 s.GameOver = true;
                 s.EndText = $"You sold {s.CompanyName} to {bidder} in {Calendar.DateLabel(s.Tick)}. Your shares brought you {Format.Big(yours)}; your net worth is {Format.Big(e.YourWealth)}.";
                 s.Log(s.EndText, 1);

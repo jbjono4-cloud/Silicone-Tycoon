@@ -46,7 +46,8 @@ namespace SiliconeTycoon.Sim
         public const double ArrayEffort = 0.1;
 
         public static double BaseEngineerMonths(ChipDesign c, DesignStats st, double year) =>
-            (st.LogicTransistors + ArrayEffort * st.SramTransistors) * (1 + c.Verification) * (1 + TimingCost * Math.Clamp(c.TimingEffort, 0, DesignLab.MaxTimingEffort)) / Productivity(year);
+            (st.LogicTransistors + ArrayEffort * st.SramTransistors) * (1 + c.Verification) * (1 + TimingCost * Math.Clamp(c.TimingEffort, 0, DesignLab.MaxTimingEffort))
+            * (c.PowerGating ? 1 + DesignLab.PowerGatingEffort : 1) / Productivity(year);
 
         public static double EngineerMonths(ChipDesign c, DesignStats st, double year) =>
             BaseEngineerMonths(c, st, year) * (c.UseDesignHouse ? 1 - DesignHouseShare : 1);
@@ -86,6 +87,8 @@ namespace SiliconeTycoon.Sim
             if (s.Designs.Any(x => x != c && x.Name == c.Name.Trim() && x.Stage != DesignStage.Cancelled)) return "You already have a chip with that name.";
             var st = DesignLab.Analyze(d, s, c);
             if (!st.Valid) return st.FirstError;
+            foreach (var id in new[] { c.Isa, c.Platform }.Where(x => x != null))
+                if (!Isas.CanUse(d, s, id)) return $"You have no right to make chips with {Isas.Name(d, s, id)}: license it first (Patents tab).";
             if (s.Cash < st.DesignHouseFee) return $"The design house wants {Format.Money(st.DesignHouseFee)} up front.";
             return null;
         }

@@ -128,7 +128,7 @@ namespace SiliconeTycoon.Sim
             c == null ? 1 : Features.Factor(seg, Features.OfBin(d, c, bin), year);
 
         public static double Power(ChipDesign c, string bin) =>
-            c?.Stats == null || c.Stats.ClockMHz <= 0 ? 0 : c.Stats.PowerW * BinClock(c, bin) / c.Stats.ClockMHz;
+            c?.Stats == null || c.Stats.ClockMHz <= 0 ? 0 : c.Stats.LeakageW + (c.Stats.PowerW - c.Stats.LeakageW) * BinClock(c, bin) / c.Stats.ClockMHz;   // leakage doesn't slow down with the bin
 
         /// <summary>Going price per chip in a segment, in that year's dollars.</summary>
         public static double ExpectedPrice(SegmentDef seg, double year) => seg.PriceAt(year) * Calendar.Inflation(year);
@@ -336,7 +336,8 @@ namespace SiliconeTycoon.Sim
                     else { var rp = Rivals.OpenMarketOffer(d, s, o.rival, seg); chip = rp.Design; bin = Rivals.BinOf(rp); }
                     double perf = Perf(chip, bin, seg.Metric);
                     double rep = o.supplier == Player ? s.RepFactor : GameState.RepFactorOf(o.rival.Rep);
-                    offers[i] = (o.supplier, o.listing, o.rival, Attract(perf / need, expected / o.price, seg, rep) * FeatureFactor(d, seg, chip, bin, year), o.price);
+                    offers[i] = (o.supplier, o.listing, o.rival, Attract(perf / need, expected / o.price, seg, rep) * FeatureFactor(d, seg, chip, bin, year)
+                                 * Isas.FactorFor(d, s, seg, o.supplier, chip) * Policies.OpenMarketReach(d, s, seg, o.supplier, chip), o.price);
                 }
                 if (offers.Count == 0) continue;
 
@@ -352,6 +353,7 @@ namespace SiliconeTycoon.Sim
                         soldOpen = true;
                         s.Ledger.Book(Accounts.Sales, got * o.price, Divisions.OfDesign(d, s, o.listing.DesignId));
                         Earn(s, o.listing.DesignId, got * o.price);
+                        Isas.Sold(d, s, seg, Player, s.Design(o.listing.DesignId), got, got * o.price);
                         rec.PlayerUnits += got;
                         rec.PlayerRevenue += got * o.price;
                     }
@@ -362,6 +364,7 @@ namespace SiliconeTycoon.Sim
                         o.rival.RevenueThisMonth += got * o.price;
                         var rp = Rivals.OpenMarketOffer(d, s, o.rival, seg);
                         o.rival.CostThisMonth += got * (rp != null ? Rivals.Cost(s, rp) : o.price / Rivals.MinMarkup);
+                        Isas.Sold(d, s, seg, o.rival.Id, rp?.Design, got, got * o.price);
                         rec.RivalUnits += got;
                     }
                 }
@@ -425,6 +428,7 @@ namespace SiliconeTycoon.Sim
             if (Subsidiaries.NonCompete(d, s, c) is string promised) return promised;
             string err = CheckBid(d, r, c, bin, price);
             if (err != null) return err;
+            if (Policies.Blocked(d, s, d.Customer(r.CustomerId), Player, c) is string banned) return banned;
             if (maxUnits < 0) return "The volume can't be negative.";
             if (maxUnits > 0 && maxUnits < r.EstimatedUnits * MinBidShare) return $"The customer won't split its order for fewer than {r.EstimatedUnits * MinBidShare:N0} chips a month.";
             r.Bids.RemoveAll(b => b.BidderId == Player);
@@ -455,13 +459,16 @@ namespace SiliconeTycoon.Sim
             var cust = d.Customer(r.CustomerId);
             var c = BidChip(s, b);
             if (CheckBid(d, r, c, b.Bin, b.Price) != null) return 0;
+            if (Policies.Blocked(d, s, cust, b.BidderId, c) != null) return 0;
+            double tariff = Policies.Tariff(d, s, cust, b.BidderId, c);
             double need = seg.NeedAt(YearOfMonth(r.StartMonth));
             double perfRatio = Perf(c, b.Bin, seg.Metric) / need;
             double risk = 1;
             if (b.BidderId == Player && c.Stage != DesignStage.Released)
                 risk = EstimatedReleaseMonth(d, s, c) > r.StartMonth ? LateRisk : DevelopmentRisk;
             return BaseScore(seg, cust, CustomerOf(s, r.CustomerId), b.BidderId, perfRatio, r.ExpectedPrice / b.Price, RepFactor(s, b.BidderId)) * risk
-                   * FeatureFactor(d, seg, c, b.Bin, YearOfMonth(r.OpenMonth));
+                   * FeatureFactor(d, seg, c, b.Bin, YearOfMonth(r.OpenMonth)) * Isas.FactorFor(d, s, seg, b.BidderId, c)
+                   * (cust == null ? 1 : Math.Pow(1 / (1 + tariff), seg.PriceSensitivity * cust.PriceSensitivity));   // the duty raises what the customer pays
         }
 
         /// <summary>The score every bid has to beat: the rest of the industry offering a just-adequate chip.</summary>
@@ -495,7 +502,7 @@ namespace SiliconeTycoon.Sim
                     MaxPowerW = seg.PowerAt(startYear),
                     ExpectedPrice = expected,
                     MaxPrice = expected * MaxPriceFactor,
-                    EstimatedUnits = seg.DemandAt(startYear) * cust.Share,
+                    EstimatedUnits = seg.DemandAt(startYear) * cust.Share * (1 - cust.InHouseAt(startYear)),
                     MaxPins = cust.PinsAt(seg, startYear),
                     MinClockMHz = cust.MinClock == null ? 0 : Math.Round(Curves.At(cust.MinClock, s.YearF), 2),
                     Features = seg.RequiredAt(s.YearF).Concat(cust.Needs.Where(x => s.YearF >= x.From).Select(x => x.Feature)).Distinct().ToList(),
@@ -563,6 +570,12 @@ namespace SiliconeTycoon.Sim
                 if (mine.bid != null)
                 {
                     AdjustRep(s, 0.01);
+                    if (cust.SemiCustom && cust.NreFee > 0)
+                    {
+                        double nre = cust.NreFee * s.Inflation * Math.Min(1, mine.units / Math.Max(1e-9, volume));
+                        s.Ledger.Book(Accounts.Nre, nre, Divisions.Logic);
+                        s.Log($"{cust.Name} pays {Format.Big(nre)} up front for the engineering of its semi-custom chip.", 1);
+                    }
                     string part = mine.units < volume * 0.999 ? $" ({mine.units / volume:P0} of their volume)" : "";
                     s.Log($"You win {cust.Name}'s design{part}: up to {mine.units:N0} chips a month for {r.LengthMonths} months from " +
                           $"{Calendar.DateLabel(r.StartMonth * Calendar.WeeksPerMonth)}, at {Format.Money(mine.bid.Price)} each.", 1);
@@ -604,7 +617,7 @@ namespace SiliconeTycoon.Sim
                 }
                 if (month < k.StartMonth) continue;
 
-                double ordered = k.FixedMonthly > 0 ? k.FixedMonthly : cust.Active(s.Year) ? rec.Demand * cust.Share * k.VolumeShare : 0;
+                double ordered = k.FixedMonthly > 0 ? k.FixedMonthly : cust.Active(s.Year) ? rec.Demand * cust.Share * (1 - cust.InHouseAt(s.YearF)) * k.VolumeShare : 0;
                 if (k.MaxMonthly > 0) ordered = Math.Min(ordered, k.MaxMonthly);
                 double price = ContractPrice(k, month);
                 k.LastMonthOrdered = ordered;
@@ -619,6 +632,7 @@ namespace SiliconeTycoon.Sim
                         rival.RevenueThisMonth += made * price;
                         var rp = Rivals.Product(s, rival.Id, k.DesignId);
                         rival.CostThisMonth += made * (rp != null ? Rivals.Cost(s, rp) : price / Rivals.MinMarkup);
+                        Isas.Sold(d, s, d.Segment(cust.SegmentId), rival.Id, rp?.Design, made, made * price);
                     }
                     k.Delivered += made;
                     k.LastMonthDelivered = made;
@@ -644,6 +658,7 @@ namespace SiliconeTycoon.Sim
                 string div = Divisions.Of(d, c);
                 if (got > 0) s.Ledger.Book(Accounts.Sales, got * price, div);
                 Earn(s, c?.Id, got * price);
+                Isas.Sold(d, s, d.Segment(cust.SegmentId), Player, c, got, got * price);
                 rec.PlayerUnits += got;
                 rec.PlayerRevenue += got * price;
 

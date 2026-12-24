@@ -47,6 +47,8 @@ namespace SiliconeTycoon.Sim
         public double Rep;
         public List<ScenarioFab> Fabs = new List<ScenarioFab>();
         public List<ScenarioChip> Chips = new List<ScenarioChip>();
+        /// <summary>Instruction sets (or platforms) the company already licenses (no fee: it signed long ago). Its chips use the first.</summary>
+        public List<string> Licenses = new List<string>();
         /// <summary>Goals are judged at the end of this year.</summary>
         public int EndYear;
         public List<ScenarioGoal> Goals = new List<ScenarioGoal>();
@@ -65,7 +67,7 @@ namespace SiliconeTycoon.Sim
     public static class Scenarios
     {
         /// <summary>Starts a scenario.</summary>
-        public static GameState Start(GameData d, ScenarioDef sc, string companyName, ulong seed, double eventRate)
+        public static GameState Start(GameData d, ScenarioDef sc, string companyName, ulong seed, double eventRate, Difficulty difficulty = Difficulty.Normal)
         {
             var o = new NewGameOptions
             {
@@ -74,6 +76,8 @@ namespace SiliconeTycoon.Sim
                 Seed = seed,
                 EventRate = eventRate,
                 StartYear = sc.Year,
+                StartMonth = sc.Month,
+                Difficulty = difficulty,
                 StartingCash = sc.Cash,
                 StartingEngineers = Math.Max(1, sc.Engineers),
                 StartType = sc.StartType,
@@ -83,6 +87,8 @@ namespace SiliconeTycoon.Sim
             };
             var s = Simulation.NewGame(d, o);
             s.Scenario = sc;
+            foreach (var id in sc.Licenses.Where(id => d.Isa(id) != null && Isas.License(s, id) == null))
+                s.IsaLicenses.Add(new IsaLicense { IsaId = id, Month = s.MonthIndex, Royalty = d.Isa(id).Royalty });
             if (sc.TakeOver == null)
             {
                 s.Rep = sc.Rep;
@@ -110,6 +116,8 @@ namespace SiliconeTycoon.Sim
             if (nodeId == null) return;
             var c = DesignLab.PlanForSpec(d, s, nodeId, ChipSpec.ForSegment(seg, s.YearF), $"{Initials(s.CompanyName)}-{100 + s.Designs.Count + 1}", out _, ignoreNodeReady: true);
             if (c == null) return;
+            c.Isa = s.IsaLicenses.Select(l => d.Isa(l.IsaId)).FirstOrDefault(x => x != null && !x.Platform)?.Id;
+            c.Platform = s.IsaLicenses.Select(l => d.Isa(l.IsaId)).FirstOrDefault(x => x != null && x.Platform)?.Id;
             Release(d, s, c, s.Tick - Calendar.WeeksPerYear / 2);
             var fab = s.Fabs.FirstOrDefault(f => !f.External && f.NodeId == nodeId && f.Producing);
             if (fab != null)
@@ -219,6 +227,7 @@ namespace SiliconeTycoon.Sim
             if (!s.RemovedRivals.Contains(rivalId)) s.RemovedRivals.Add(rivalId);
             foreach (var p in s.Patents.Where(p => p.HolderId == rivalId)) p.HolderId = Market.Player;   // its patents are yours now
             s.Licenses.RemoveAll(l => l.HolderId == rivalId);
+            Isas.OnTakeOver(d, s, rivalId);
             s.Holdings.RemoveAll(h => h.RivalId == rivalId);
             s.Log($"{(becomeIt ? "You take over" : "You fold in")} {r.Name}: {mine.Count} chip{(mine.Count == 1 ? "" : "s")} on sale, {s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed)} fab{(s.Fabs.Count(f => !f.External && f.Stage != FabStage.Closed) == 1 ? "" : "s")}, {s.DesignTeams.Sum(t => t.Engineers)} engineers.", 1);
             return null;

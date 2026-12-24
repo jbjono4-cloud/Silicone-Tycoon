@@ -10,6 +10,8 @@ namespace SiliconeTycoon.Sim
         public string ScenarioId = "campaign";
         public ulong Seed = 1;
         public int StartYear = Calendar.StartYear;
+        /// <summary>Month of the start year the game begins in (1-12).</summary>
+        public int StartMonth = 1;
         /// <summary>Starting cash in 1970 dollars.</summary>
         public double StartingCash = 6_000_000;
         /// <summary>Processes the company starts with. Null = every node in production by the start year.</summary>
@@ -18,6 +20,13 @@ namespace SiliconeTycoon.Sim
         public int StartingEngineers = 6;
         /// <summary>How often random events happen: 0 none, 0.5 calm, 1 normal, 1.5 turbulent.</summary>
         public double EventRate = 1;
+        public Difficulty Difficulty = Difficulty.Normal;
+        /// <summary>No going under and no score: try things out.</summary>
+        public bool Sandbox;
+        /// <summary>The game is judged at the end of this year (0: never). You can play on after.</summary>
+        public int EndYear;
+        /// <summary>The guided first steps.</summary>
+        public bool Tutorial;
         /// <summary>What kind of company you found.</summary>
         public StartType StartType = StartType.Integrated;
         /// <summary>Shape the company for its type (fabless: more engineers, less cash; foundry: a running fab). Scenarios set their own.</summary>
@@ -46,13 +55,17 @@ namespace SiliconeTycoon.Sim
             {
                 CompanyName = string.IsNullOrWhiteSpace(o.CompanyName) ? "Your Company" : o.CompanyName.Trim(),
                 ScenarioId = o.ScenarioId,
-                Tick = Calendar.TickOf(o.StartYear),
+                Tick = Calendar.TickOf(o.StartYear, Math.Clamp(o.StartMonth, 1, 12)),
                 Seed = o.Seed,
                 Rng = new Rng(o.Seed),
                 EventRate = o.EventRate,
+                Difficulty = o.Difficulty,
+                Sandbox = o.Sandbox,
+                EndYear = o.EndYear,
+                Tutorial = o.Tutorial,
             };
             s.StartTick = s.Tick;
-            s.Ledger.Cash = o.StartingCash * s.Inflation;
+            s.Ledger.Cash = o.StartingCash * s.Inflation * Difficulties.CashFactor(o.Difficulty);
             s.NodesReady = o.NodesReady != null
                 ? new List<string>(o.NodesReady)
                 : d.Nodes.Where(n => n.Year <= o.StartYear).Select(n => n.Id).ToList();
@@ -61,6 +74,8 @@ namespace SiliconeTycoon.Sim
             Events.Init(d, s);
             Foundry.Init(d, s);
             Patents.Init(d, s);
+            Isas.Init(d, s);
+            Legacy.Init(d, s);
             ApplyStart(d, s, o);
             if (o.SeedWorld) Rivals.SeedProducts(d, s);
             if (o.TakeOverRivalId != null)
@@ -83,6 +98,7 @@ namespace SiliconeTycoon.Sim
             foreach (var f in s.Fabs) FabOps.WeekTick(d, s, f);
             Market.ReceiveLots(s);
             if (Calendar.IsMonthEnd(s.Tick)) MonthEnd(d, s);
+            Tutorial.Update(d, s);
             s.Tick++;
         }
 
@@ -122,9 +138,11 @@ namespace SiliconeTycoon.Sim
         static void MonthEnd(GameData d, GameState s)
         {
             Events.MonthEnd(d, s);
+            Policies.MonthEnd(d, s);
             foreach (var f in s.Fabs) FabOps.MonthEnd(d, s, f);
             Market.MonthEnd(d, s);
             Cards.MonthEnd(d, s);
+            Isas.MonthEnd(d, s);   // before patents: both read each chip's revenue this month
             Patents.MonthEnd(d, s);
             Foundry.MonthEnd(d, s);
             Subsidiaries.MonthEnd(d, s);
@@ -133,13 +151,15 @@ namespace SiliconeTycoon.Sim
             s.Ledger.Close(s.MonthIndex);
             Scenarios.MonthEnd(d, s);
             Stocks.MonthEnd(d, s);
+            Legacy.MonthEnd(d, s);
 
             if (s.Cash < 0)
             {
                 s.OverdrawnMonths++;
                 if (s.OverdrawnMonths == 1) s.Log($"You're overdrawn. Borrow or cut costs within {MaxOverdrawnMonths} months.", 3);
-                if (s.OverdrawnMonths > MaxOverdrawnMonths)
+                if (s.OverdrawnMonths > MaxOverdrawnMonths && !s.Sandbox)
                 {
+                    Legacy.Judge(d, s, wentUnder: true);
                     s.GameOver = true;
                     s.EndText = $"{s.CompanyName} ran out of money in {Calendar.DateLabel(s.Tick)}.";
                     s.Log(s.EndText, 3);

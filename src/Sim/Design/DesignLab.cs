@@ -52,6 +52,37 @@ namespace SiliconeTycoon.Sim
         public const double BoxTempC = 45;
         /// <summary>Share of dies that pass testing as bare dies (known good die) and survive multi-chip assembly.</summary>
         public const double KgdYield = 0.97;
+        /// <summary>Blocks with this feature carry a die-to-die link: two linked dies in one package work as one chip.</summary>
+        public const string LinkFeature = "d2d";
+        /// <summary>Share of a chiplet's throughput the link keeps (latency and power of crossing between dies): better as the wires get shorter.</summary>
+        public static double LinkEfficiency(PackageDef pkg) => pkg == null ? 0 : pkg.Stacked ? 0.98 : pkg.Family == "2.5D" ? 0.96 : 0.9;
+        /// <summary>From these years the design house adds copies of the core (multi-core) or graphics block while each pays its way.</summary>
+        public const int GrowComputeYear = 2005, GrowGraphicsYear = 1998;
+        public const int MaxGrowCopies = 7;
+
+        /// <summary>Leakage is quoted at this junction temperature and doubles every LeakDoublingC above it.</summary>
+        public const double LeakRefC = 85, LeakDoublingC = 25;
+        /// <summary>Array cells are built with high-threshold transistors: they leak this share of what logic does.</summary>
+        public const double SramLeakShare = 0.5;
+        /// <summary>DRAM and flash cells: a capacitor or floating gate behind a very high-threshold transistor, so they barely leak.</summary>
+        public const double DramLeakShare = 0.02;
+        /// <summary>Leakage this many times its 85 °C value means the temperature never settles.</summary>
+        public const double RunawayFactor = 12;
+        public const int PowerGatingYear = 2008;
+        /// <summary>Share of logic leakage power gating removes (idle blocks switched off), and the extra design work it takes.</summary>
+        public const double PowerGatingCut = 0.4, PowerGatingEffort = 0.06;
+
+        /// <summary>
+        /// The clock at which a chip's power fits a budget: switching power scales with the clock, leakage and companion dies
+        /// don't (leakage falls a little as the die cools, so this is on the safe side). 0 when the fixed part alone is over.
+        /// </summary>
+        public static double ClockForPower(DesignStats st, double maxW)
+        {
+            double dyn = st.DynamicW;
+            double fixedW = st.PowerW - dyn;
+            if (dyn <= 0) return st.ClockMHz;
+            return maxW <= fixedW ? 0 : st.ClockMHz * (maxW - fixedW) / dyn;
+        }
         /// <summary>The largest field a lithography tool exposes at once: no single die can be bigger.</summary>
         public const double ReticleWMm = 26, ReticleHMm = 33;
         public static int CoolingYear(ChipCooling c) => c switch { ChipCooling.Heatsink => 1975, ChipCooling.Fan => 1989, ChipCooling.Tower => 2003, ChipCooling.Liquid => 2012, _ => 0 };
@@ -313,8 +344,11 @@ namespace SiliconeTycoon.Sim
                 ? comps.Select(x => x.DieAreaMm2).Append(st.DieAreaMm2).Max()
                 : st.DieAreaMm2 + comps.Sum(x => x.DieAreaMm2);
             // stacked high-bandwidth memory sits beside the die on a silicon interposer: thousands of wires no substrate can route
-            if (pkg != null && pkg.Family != "2.5D" && defs.Any(x => x.b.Features.Contains("hbm")))
-                st.Add(2, $"The {defs.First(x => x.b.Features.Contains("hbm")).b.Name} needs a silicon interposer package; the {pkg.Name} can't route its wires.");
+            if (pkg != null && pkg.Family != "2.5D" && defs.Any(x => x.b.Kind == BlockKind.MemoryInterface && x.b.Features.Contains("hbm")))
+                st.Add(2, $"The {defs.First(x => x.b.Kind == BlockKind.MemoryInterface && x.b.Features.Contains("hbm")).b.Name} needs a silicon interposer package; the {pkg.Name} can't route its wires.");
+            // a high-bandwidth memory stack: DRAM dies on a logic base, joined by through-silicon vias
+            if (pkg != null && pkg.Family != "3D" && defs.Any(x => x.b.Kind == BlockKind.Dram && x.b.Features.Contains("hbm")))
+                st.Add(2, $"The {defs.First(x => x.b.Kind == BlockKind.Dram && x.b.Features.Contains("hbm")).b.Name} has to be stacked: it needs a 3D stacked package.");
             if (pkg != null && st.FootprintMm2 > pkg.MaxDieMm2)
                 st.Add(2, comps.Count == 0 ? $"A {st.DieAreaMm2:0.0} mm² die won't fit the {pkg.Name} (max {pkg.MaxDieMm2:0} mm²)."
                                            : $"The dies take {st.FootprintMm2:0.0} mm²; the {pkg.Name} has room for {pkg.MaxDieMm2:0} mm².");
@@ -353,13 +387,37 @@ namespace SiliconeTycoon.Sim
             if (st.ClockMHz > st.MaxClockMHz) st.Add(1, $"The rated {st.ClockMHz:0.00} MHz is above the {st.MaxClockMHz:0.00} MHz a typical die reaches; most dies will fail that speed bin.");
 
             // ---- power: P = Σ(activity × transistors) × C × V² × f
+            //          plus leakage: Σ(logic + half the array cells) × leakage per transistor, doubling every 25 °C of junction heat
             double perTransistorW = CapPerTransistor(n) * n.Voltage * n.Voltage * st.ClockMHz * 1e6;
-            st.DiePowerW = defs.Sum(x => x.e.Activity * x.e.Transistors) * perTransistorW;
-            st.PowerW = st.DiePowerW + comps.Sum(x => x.Stats.PowerW);
+            st.DynamicW = defs.Sum(x => x.e.Activity * x.e.Transistors) * perTransistorW;
+            if (c.PowerGating && s.Year < PowerGatingYear) st.Add(2, $"Power gating arrives in {PowerGatingYear}.");
+            double LeakOf(BlockDef b, EffBlock e) => n.LeakageNw * 1e-9 * (e.Logic * (c.PowerGating ? 1 - PowerGatingCut : 1)
+                                                                             + (b.Kind == BlockKind.Dram ? DramLeakShare : SramLeakShare) * e.Sram);
+            double leakAtRef = defs.Sum(x => LeakOf(x.b, x.e));
+            double compsW = comps.Sum(x => x.Stats.PowerW);
+            double limitW = pkg == null ? double.PositiveInfinity : pkg.MaxPowerW * CoolingFactor(c.Cooling);
+            double leakScale = 1;   // leakage now ÷ leakage at 85 °C
+            if (leakAtRef > 0 && pkg != null)
+                for (int it = 0; it < 16; it++)
+                {
+                    double tj = BoxTempC + (st.DynamicW + leakAtRef * leakScale + compsW) * (pkg.TjMaxC - BoxTempC) / Math.Max(1e-9, limitW);
+                    double next = Math.Pow(2, (tj - LeakRefC) / LeakDoublingC);
+                    if (next > RunawayFactor) { st.ThermalRunaway = true; leakScale = next; break; }
+                    if (Math.Abs(next - leakScale) < 1e-4) { leakScale = next; break; }
+                    leakScale = next;
+                }
+            st.LeakageW = leakAtRef * leakScale;
+            st.DiePowerW = st.DynamicW + st.LeakageW;
+            st.PowerW = st.DiePowerW + compsW;
+            if (st.ThermalRunaway)
+                st.Add(2, $"Thermal runaway: leakage heats the silicon, and hotter silicon leaks more, without settling. Lower the clock, cool it better, gate idle logic or use a less leaky process.");
+            else if (st.LeakageW > 0.3 * st.DiePowerW && st.DiePowerW > 0.5)
+                st.Add(1, $"Leakage is {st.LeakageW / st.DiePowerW:P0} of the die's power ({st.LeakageW:0.0} W) and doesn't fall with the clock." +
+                          (s.Year >= PowerGatingYear && !c.PowerGating ? " Power gating would cut it." : ""));
             if (s.Year < CoolingYear(c.Cooling)) st.Add(2, $"A {CoolingName(c.Cooling)} on a chip isn't available until {CoolingYear(c.Cooling)}.");
             if (pkg != null)
             {
-                st.PowerLimitW = pkg.MaxPowerW * CoolingFactor(c.Cooling);
+                st.PowerLimitW = limitW;
                 st.JunctionC = BoxTempC + st.PowerW * (pkg.TjMaxC - BoxTempC) / Math.Max(1e-9, st.PowerLimitW);
                 string with = c.Cooling == ChipCooling.None ? "" : $" with a {CoolingName(c.Cooling)}";
                 if (st.PowerW > st.PowerLimitW)
@@ -381,18 +439,29 @@ namespace SiliconeTycoon.Sim
             }
 
             // ---- hot spots: each block's own heat per mm² plus part of its neighbours'
+            //          (switching heat scales with the clock, leakage heat doesn't: the clock limit is worked out from the switching part)
             var dens = defs.Select(x => x.p.W * x.p.H > 0 ? x.e.Activity * x.e.Transistors * perTransistorW / (x.p.W * x.p.H) : 0).ToArray();
+            var leakDens = defs.Select(x => x.p.W * x.p.H > 0 ? LeakOf(x.b, x.e) * leakScale / (x.p.W * x.p.H) : 0).ToArray();
             int hottest = -1;
+            double peakLeak = 0;
             for (int i = 0; i < defs.Count; i++)
             {
-                double h = dens[i];
+                double h = dens[i], hl = leakDens[i];
                 for (int j = 0; j < defs.Count; j++)
-                    if (j != i) h += HeatSpread * dens[j] * Math.Exp(-Gap(defs[i].p, defs[j].p) / HeatSpreadMm);
-                st.BlockHeat[defs[i].p.Id ?? i.ToString()] = h;
-                if (h > st.PeakHeat) { st.PeakHeat = h; hottest = i; }
+                    if (j != i)
+                    {
+                        double k = HeatSpread * Math.Exp(-Gap(defs[i].p, defs[j].p) / HeatSpreadMm);
+                        h += k * dens[j];
+                        hl += k * leakDens[j];
+                    }
+                st.BlockHeat[defs[i].p.Id ?? i.ToString()] = h + hl;
+                if (h + hl > st.PeakHeat) { st.PeakHeat = h + hl; peakLeak = hl; hottest = i; }
             }
             st.HeatLimit = pkg == null ? double.PositiveInfinity : pkg.MaxWPerMm2 * Math.Sqrt(CoolingFactor(c.Cooling)) * (pkg.Stacked ? 0.8 : 1);
-            st.ThermalClockMHz = st.PeakHeat > 0 ? st.ClockMHz * st.HeatLimit / st.PeakHeat : double.PositiveInfinity;
+            double peakDyn = st.PeakHeat - peakLeak;
+            st.ThermalClockMHz = st.PeakHeat <= 0 ? double.PositiveInfinity
+                               : peakDyn <= 0 ? (st.PeakHeat > st.HeatLimit ? 0 : double.PositiveInfinity)
+                               : st.ClockMHz * Math.Max(0, st.HeatLimit - peakLeak) / peakDyn;
             if (pkg != null && hottest >= 0)
             {
                 string where = defs[hottest].b.Name;
@@ -406,6 +475,26 @@ namespace SiliconeTycoon.Sim
             // ---- performance
             double clock = st.ClockMHz;
             double ipc = defs.Where(x => x.b.Kind == BlockKind.Core).Sum(x => x.e.Ipc);
+            double ownGfx = defs.Where(x => x.b.Kind == BlockKind.Graphics).Sum(x => x.e.Graphics);
+            st.IpcSum = ipc;
+            st.GraphicsRaw = ownGfx;
+            // chiplets: linked companion dies lend their cores and shaders, at their own clock, through the die-to-die link
+            bool hostLink = defs.Any(x => x.b.Features.Contains(LinkFeature));
+            foreach (var cd in comps)
+            {
+                bool linked = cd.Stats.Features.Contains(LinkFeature);
+                if (!hostLink || !linked)
+                {
+                    if (cd.Stats.IpcSum > 0 || cd.Stats.GraphicsRaw > 0)
+                        st.Add(1, $"The {cd.Name}'s {(cd.Stats.IpcSum > 0 ? "cores" : "graphics")} sit idle: {(hostLink ? "it has" : "this die has")} no die-to-die link, so the dies can't work together.");
+                    continue;
+                }
+                double scale = clock > 0 ? cd.Stats.ClockMHz / clock * LinkEfficiency(pkg) : 0;
+                st.ChipletDies++;
+                st.ChipletIpc += cd.Stats.IpcSum * scale;
+                st.ChipletGraphics += cd.Stats.GraphicsRaw * scale;
+            }
+            ipc += st.ChipletIpc;
             double bwBoost = defs.Sum(x => x.e.BandwidthBoost);
             // the external bus runs no faster than the package's leads allow: a faster core runs at a multiple of it
             st.BusMHz = pkg != null && pkg.MaxBusMHz > 0 ? Math.Min(clock, pkg.MaxBusMHz) : clock;
@@ -420,7 +509,7 @@ namespace SiliconeTycoon.Sim
                 foreach (var f in x.b.Features)
                     st.FeatureComputeBoost[f] = (st.FeatureComputeBoost.TryGetValue(f, out var v) ? v : 0) + x.e.ComputeBoost;
             st.Compute = ipc * clock * memFactor * ramFactor * (1 + st.ComputeBoost);
-            double gfx = defs.Where(x => x.b.Kind == BlockKind.Graphics).Sum(x => x.e.Graphics);
+            double gfx = ownGfx + st.ChipletGraphics;
             st.Graphics = gfx * clock * (bandwidth > 0 ? 1.0 : 0.5);
             st.Control = ipc * clock * (1 + 0.25 * Math.Log2(1 + st.RomBytes / 256.0)) * (1 + defs.Sum(x => x.e.ControlBoost));
             if (st.Cores > 0 && bandwidth <= 0 && st.RomBytes == 0)
@@ -612,14 +701,14 @@ namespace SiliconeTycoon.Sim
                                     foreach (var cooling in CoolingsAt(year))
                                     {
                                         if (pkg.Pins < io.Pins) continue;
-                                        var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id, Cooling = cooling };
+                                        var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id, Cooling = cooling, PowerGating = year >= PowerGatingYear };
                                         int i = 1;
                                         foreach (var (b, scale) in picked) c.Blocks.Add(new PlacedBlock { Id = "b" + i++, BlockId = b.Id, Scale = scale });
                                         c.Blocks.Add(new PlacedBlock { Id = "b" + i++, BlockId = io.Id });
                                         AutoPlace(d, c);
                                         var st = Analyze(d, s, c, ignoreNodeReady);
                                         double cap = st.ClockMHz;
-                                        if (st.PowerW > spec.MaxPowerW && st.PowerW > 0) cap = Math.Min(cap, st.ClockMHz * spec.MaxPowerW / st.PowerW * 0.95);
+                                        if (st.PowerW > spec.MaxPowerW && st.PowerW > 0) cap = Math.Min(cap, ClockForPower(st, spec.MaxPowerW) * 0.95);
                                         if (st.PeakHeat > st.HeatLimit) cap = Math.Min(cap, st.ThermalClockMHz * 0.98);
                                         if (cap < st.ClockMHz)
                                         {
@@ -637,7 +726,7 @@ namespace SiliconeTycoon.Sim
                                         c.Stats = null;
                                         if (gaps.Count > 0) { why ??= gaps[0]; continue; }
                                         why = null;
-                                        return c;
+                                        return Grow(d, s, c, spec, pkgs, ignoreNodeReady);
                                     }
                                 }
                             }
@@ -645,6 +734,72 @@ namespace SiliconeTycoon.Sim
             why ??= "No combination of this year's blocks and packages works.";
             return null;
         }
+
+        /// <summary>
+        /// Adds copies of a planned chip's strongest core (for compute, from 2005) or graphics block (from 1998) while each
+        /// copy pays its way: the market's metric must grow at least half as fast as the die, and the chip must still fit
+        /// the power, heat, package and reticle limits (a bigger package of the same pin count is tried when the die outgrows it).
+        /// </summary>
+        static ChipDesign Grow(GameData d, GameState s, ChipDesign c, ChipSpec spec, List<PackageDef> pkgs, bool ignoreNodeReady)
+        {
+            BlockKind? kind = spec.Metric == Metric.Compute ? BlockKind.Core : spec.Metric == Metric.Graphics ? BlockKind.Graphics : null;
+            if (kind == null || s.Year < (kind == BlockKind.Core ? GrowComputeYear : GrowGraphicsYear)) return c;
+            var unit = c.Blocks.Select(p => d.Block(p.BlockId)).Where(b => b?.Kind == kind)
+                               .OrderByDescending(b => kind == BlockKind.Core ? b.Ipc : b.Graphics).FirstOrDefault();
+            if (unit == null) return c;
+
+            var best = c;
+            var bestSt = Analyze(d, s, c, ignoreNodeReady);
+            double bestMetric = Market.MetricOf(bestSt, spec.Metric);
+            for (int k = 1; k <= MaxGrowCopies; k++)
+            {
+                ChipDesign next = null;
+                DesignStats nextSt = null;
+                int pins = best.Blocks.Select(p => d.Block(p.BlockId)).Where(b => b?.Kind == BlockKind.Io).Sum(b => b.Pins);
+                foreach (var pkg in pkgs.Where(p => p.Pins >= pins).OrderBy(p => p.Id == best.PackageId ? 0 : 1).ThenBy(p => p.Cost))
+                {
+                    var t = Copy(best);
+                    t.PackageId = pkg.Id;
+                    t.TargetClockMHz = 0;
+                    t.Blocks.Add(new PlacedBlock { Id = "g" + k, BlockId = unit.Id });
+                    AutoPlace(d, t);
+                    var st = Analyze(d, s, t, ignoreNodeReady);
+                    double cap = st.ClockMHz;
+                    if (st.PowerW > spec.MaxPowerW && st.PowerW > 0) cap = Math.Min(cap, ClockForPower(st, spec.MaxPowerW) * 0.95);
+                    if (st.PeakHeat > st.HeatLimit) cap = Math.Min(cap, st.ThermalClockMHz * 0.98);
+                    if (cap < st.ClockMHz)
+                    {
+                        t.TargetClockMHz = Math.Floor(cap * 100) / 100;
+                        if (t.TargetClockMHz <= 0) continue;
+                        st = Analyze(d, s, t, ignoreNodeReady);
+                    }
+                    if (!st.Valid) continue;
+                    t.Stats = st;
+                    bool fits = Specs.Check(d, spec, t, Binning.BinsFor(t)[0].Name, checkMetric: false).Count == 0;
+                    t.Stats = null;
+                    if (!fits) continue;
+                    next = t;
+                    nextSt = st;
+                    break;
+                }
+                if (next == null) break;
+                double metric = Market.MetricOf(nextSt, spec.Metric);
+                double areaGrowth = nextSt.DieAreaMm2 / Math.Max(1e-9, bestSt.DieAreaMm2) - 1;
+                if (metric < bestMetric * (1 + 0.5 * areaGrowth)) break;
+                best = next;
+                bestSt = nextSt;
+                bestMetric = metric;
+            }
+            return best;
+        }
+
+        /// <summary>A fresh copy of a design's layout and choices (no id, stats or project state).</summary>
+        static ChipDesign Copy(ChipDesign c) => new ChipDesign
+        {
+            Name = c.Name, NodeId = c.NodeId, PackageId = c.PackageId, Cooling = c.Cooling, PowerGating = c.PowerGating,
+            TargetClockMHz = c.TargetClockMHz, UseDesignHouse = c.UseDesignHouse, Verification = c.Verification, TimingEffort = c.TimingEffort,
+            Blocks = c.Blocks.Select(p => p.Clone()).ToList(),
+        };
 
         /// <summary>
         /// A DRAM part of exactly the spec's capacity: the densest cell array available this year that can be sized to it,
@@ -659,7 +814,8 @@ namespace SiliconeTycoon.Sim
             bool flash = spec.Features.Contains("flash") || spec.Wanted.Contains("flash");
             string kind = flash ? "flash" : "DRAM";
             var banned = new HashSet<string>(spec.ExcludeBlocks ?? new List<string>());
-            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Features.Contains("flash") == flash && b.Year <= year && b.Bits > 0 && !banned.Contains(b.Id)
+            bool hbm = spec.Features.Contains("hbm");
+            var arrays = d.Blocks.Where(b => b.Kind == BlockKind.Dram && b.Features.Contains("flash") == flash && b.Features.Contains("hbm") == hbm && b.Year <= year && b.Bits > 0 && !banned.Contains(b.Id)
                                              && bits % b.Bits == 0 && bits / b.Bits <= b.MaxScale && bits / b.Bits >= 1)
                                  .OrderBy(b => b.SramTransistors / b.Bits).ToList();
             if (arrays.Count == 0) { why = $"No {kind} cell array available in {year} can make a {spec.MinMetric:0}K part."; return null; }
@@ -673,7 +829,7 @@ namespace SiliconeTycoon.Sim
                     foreach (var io in ios.Where(x => x.Pins >= pins))
                         foreach (var pkg in pkgs.Where(p => p.Pins >= io.Pins))
                         {
-                            var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id };
+                            var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id, PowerGating = year >= PowerGatingYear };
                             c.Blocks.Add(new PlacedBlock { Id = "b1", BlockId = array.Id, Scale = (int)(bits / array.Bits) });
                             if (dif != null) c.Blocks.Add(new PlacedBlock { Id = "b2", BlockId = dif.Id });
                             c.Blocks.Add(new PlacedBlock { Id = "b3", BlockId = io.Id });
@@ -681,7 +837,8 @@ namespace SiliconeTycoon.Sim
                             var st = Analyze(d, s, c, ignoreNodeReady);
                             if (st.Valid && st.PowerW > spec.MaxPowerW)
                             {
-                                c.TargetClockMHz = Math.Floor(st.ClockMHz * spec.MaxPowerW / st.PowerW * 0.95 * 100) / 100;
+                                c.TargetClockMHz = Math.Floor(ClockForPower(st, spec.MaxPowerW) * 0.95 * 100) / 100;
+                                if (c.TargetClockMHz <= 0) { why ??= $"Leakage alone is over the {spec.MaxPowerW:0.#} W limit."; continue; }
                                 st = Analyze(d, s, c, ignoreNodeReady);
                             }
                             if (!st.Valid) { why ??= st.FirstError; continue; }
