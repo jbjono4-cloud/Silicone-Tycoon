@@ -26,9 +26,9 @@ namespace SiliconeTycoon.Sim.Tests
         }
 
         [Fact]
-        public void TheNodesRunTo350nm()
+        public void TheNodesRunTo350nmBy1995()
         {
-            var last = D.Nodes.OrderBy(n => n.FeatureNm).First();
+            var last = D.Nodes.Where(n => n.Year <= 1995).OrderBy(n => n.FeatureNm).First();
             Assert.Equal("n0_35um", last.Id);
             Assert.Equal(1995, last.Year);
             for (var n = last; n.Requires != null; n = D.Node(n.Requires))

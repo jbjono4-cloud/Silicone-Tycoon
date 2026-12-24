@@ -10,8 +10,11 @@ namespace SiliconeTycoon.Sim
     /// </summary>
     public enum CellLibrary { Standard, Fast, Dense }
 
-    /// <summary>What sits on top of the package: nothing, a clip-on heatsink (from 1975) or a heatsink with a fan (from 1989).</summary>
-    public enum ChipCooling { None, Heatsink, Fan }
+    /// <summary>
+    /// What sits on top of the package: nothing, a clip-on heatsink (from 1975), a heatsink with a fan (from 1989), a
+    /// heat-pipe tower (from 2003) or a liquid loop (from 2012).
+    /// </summary>
+    public enum ChipCooling { None, Heatsink, Fan, Tower, Liquid }
 
     /// <summary>A block placed on the die. Positions and sizes are in mm; W and H are worked out for the design's node.</summary>
     public class PlacedBlock

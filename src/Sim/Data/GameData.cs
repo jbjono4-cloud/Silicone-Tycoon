@@ -120,7 +120,7 @@ namespace SiliconeTycoon.Sim
         /// <summary>How much the wire from a core to this block slows the clock (0 = use the default for its kind).</summary>
         public double WireWeight;
         /// <summary>DRAM arrays: bits stored per unit of size (Scale multiplies it).</summary>
-        public int Bits;
+        public long Bits;
 
         public double Transistors => LogicTransistors + SramTransistors;
     }

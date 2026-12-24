@@ -5,10 +5,12 @@ using System.Linq;
 namespace SiliconeTycoon.Sim
 {
     public enum BoardSize { Half, Full }
-    public enum PowerStage { Linear, Switching }
-    public enum Cooler { None, Heatsink, Fan }
-    /// <summary>The slot a card plugs into: ISA (8- then 16-bit), the VESA local bus, then PCI.</summary>
-    public enum HostBus { Isa8, Isa16, Vlb, Pci }
+    /// <summary>The card's voltage regulation: a linear regulator, a switcher, then multi-phase and digitally controlled VRMs.</summary>
+    public enum PowerStage { Linear, Switching, Multiphase, Digital }
+    /// <summary>What sits on the chip: nothing, a heatsink, a fan, then ever bigger heatsinks with heat pipes and vapour chambers.</summary>
+    public enum Cooler { None, Heatsink, Fan, BigFan, DualSlot, TripleFan, VapourChamber }
+    /// <summary>The slot a card plugs into: ISA (8- then 16-bit), the VESA local bus, PCI, AGP, then PCI Express.</summary>
+    public enum HostBus { Isa8, Isa16, Vlb, Pci, Agp, Pcie }
 
     /// <summary>A board maker that builds and sells cards around other companies' graphics chips (partners.json).</summary>
     public class PartnerDef
@@ -47,6 +49,8 @@ namespace SiliconeTycoon.Sim
         public PowerStage Power = PowerStage.Linear;
         public Cooler Cooler = Cooler.None;
         public HostBus Bus = HostBus.Isa8;
+        /// <summary>Auxiliary power connectors from the PSU (AGP and PCI Express cards only).</summary>
+        public int AuxConnectors;
         public int CreatedTick;
 
         public CardDesign Clone() => (CardDesign)MemberwiseClone();
@@ -72,6 +76,8 @@ namespace SiliconeTycoon.Sim
         /// <summary>Drawn from the slot, after the power stage's losses.</summary>
         public double SlotW;
         public double SlotLimitW;
+        /// <summary>What the auxiliary power connectors add.</summary>
+        public double AuxW;
         public int Packages;
         public int MaxVramChips;
         /// <summary>Per card, current dollars.</summary>
@@ -134,12 +140,18 @@ namespace SiliconeTycoon.Sim
         public const int VlbYear = 1992;
         public const int PciYear = 1993;
         public const int FanYear = 1990;
+        public const int AgpYear = 1997;
+        public const int PcieYear = 2004;
+        /// <summary>The first auxiliary power plugs on graphics cards.</summary>
+        public const int AuxYear = 2000;
+        public const int MaxAux = 3;
         /// <summary>Glue logic, video DAC, connectors and crystal: watts and parts.</summary>
         public const double GlueW = 2.0;
         public const int GluePackages = 14;
         public const double GlueCost = 12;
         public const double AssemblyCost = 4;
         public const double AssemblyPerPackage = 0.1;
+        public const double AuxCost = 0.5;
         /// <summary>Bandwidth a unit of chip graphics performance can use, MB/s.</summary>
         public const double MBsPerGraphics = 0.25;
         /// <summary>How much better a card does with more video memory than buyers expect (per doubling), capped.</summary>
@@ -151,30 +163,81 @@ namespace SiliconeTycoon.Sim
         public const double BuyMarkup = 1.05;
         public const int PartnerMonths = 12;
         /// <summary>Most a card's chip should burn: what the best cooler of the year sheds, less a margin. Design briefs for card chips use it.</summary>
-        public static double ChipPowerBudget(double year) => (year >= FanYear ? CoolerLimit(Cooler.Fan) : CoolerLimit(Cooler.Heatsink)) * 0.85;
+        /// <summary>What the best cooler of the day lets a card's chip burn (with a margin): what a card chip is designed to.</summary>
+        public static double ChipPowerBudget(double year) => CoolerLimit(BestCooler(year)) * 0.85;
 
-        public static readonly int[] Densities = { 1, 4, 16, 64, 256, 1024, 4096, 16384 };
+        public static int CoolerYear(Cooler c) => c switch
+        {
+            Cooler.Fan => FanYear, Cooler.BigFan => 1999, Cooler.DualSlot => 2004, Cooler.TripleFan => 2010, Cooler.VapourChamber => 2018, _ => 1970,
+        };
+        public static Cooler BestCooler(double year) => Enum.GetValues(typeof(Cooler)).Cast<Cooler>().Where(c => year >= CoolerYear(c)).Max();
+        public static int StageYear(PowerStage p) => p switch { PowerStage.Switching => SwitchingYear, PowerStage.Multiphase => 1998, PowerStage.Digital => 2008, _ => 1970 };
 
-        public static double SlotLimit(HostBus b) => b switch { HostBus.Isa16 => 15, HostBus.Vlb => 20, HostBus.Pci => 25, _ => 10 };
-        public static int SlotYear(HostBus b) => b switch { HostBus.Isa16 => Isa16Year, HostBus.Vlb => VlbYear, HostBus.Pci => PciYear, _ => Isa8Year };
-        public static string SlotName(HostBus b) => b switch { HostBus.Isa16 => "16-bit ISA", HostBus.Vlb => "VESA local bus", HostBus.Pci => "PCI", _ => "8-bit ISA" };
+        public static readonly int[] Densities = { 1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576, 4194304, 16777216 };
+
+        public static double SlotLimit(HostBus b) => b switch { HostBus.Isa16 => 15, HostBus.Vlb => 20, HostBus.Pci => 25, HostBus.Agp => 40, HostBus.Pcie => 75, _ => 10 };
+        public static int SlotYear(HostBus b) => b switch
+        {
+            HostBus.Isa16 => Isa16Year, HostBus.Vlb => VlbYear, HostBus.Pci => PciYear, HostBus.Agp => AgpYear, HostBus.Pcie => PcieYear, _ => Isa8Year,
+        };
+        public static string SlotName(HostBus b) => b switch
+        {
+            HostBus.Isa16 => "16-bit ISA", HostBus.Vlb => "VESA local bus", HostBus.Pci => "PCI", HostBus.Agp => "AGP", HostBus.Pcie => "PCI Express", _ => "8-bit ISA",
+        };
+
         /// <summary>The newest slot available in a year.</summary>
-        public static HostBus NewestSlot(double year) => year >= PciYear ? HostBus.Pci : year >= VlbYear ? HostBus.Vlb : year >= Isa16Year ? HostBus.Isa16 : HostBus.Isa8;
-        public static double StageLimit(PowerStage p) => p == PowerStage.Switching ? 25 : 10;
-        public static double StageEfficiency(PowerStage p) => p == PowerStage.Switching ? 0.82 : 0.6;
-        public static double StageCost(PowerStage p) => p == PowerStage.Switching ? 4 : 1.5;
-        public static double CoolerLimit(Cooler c) => c switch { Cooler.Heatsink => 4, Cooler.Fan => 10, _ => 1.5 };
-        public static double CoolerCost(Cooler c) => c switch { Cooler.Heatsink => 1, Cooler.Fan => 3, _ => 0 };
-        public static double CoolerW(Cooler c) => c == Cooler.Fan ? 1 : 0;
+        public static HostBus NewestSlot(double year) => Enum.GetValues(typeof(HostBus)).Cast<HostBus>().Where(b => year >= SlotYear(b)).Max();
+        /// <summary>Watts one auxiliary connector carries: a 4-pin drive plug, then the 6- and 8-pin PCI Express plugs, then the 16-pin high-power plug.</summary>
+        public static double AuxW(double year) => year >= 2022 ? 600 : year >= 2008 ? 150 : year >= 2004 ? 75 : 50;
+        public static bool TakesAux(HostBus b) => b == HostBus.Agp || b == HostBus.Pcie;
+        public static double StageLimit(PowerStage p) => p switch { PowerStage.Switching => 25, PowerStage.Multiphase => 150, PowerStage.Digital => 700, _ => 10 };
+        public static double StageEfficiency(PowerStage p) => p switch { PowerStage.Switching => 0.82, PowerStage.Multiphase => 0.87, PowerStage.Digital => 0.91, _ => 0.6 };
+        public static double StageCost(PowerStage p) => p switch { PowerStage.Switching => 4, PowerStage.Multiphase => 8, PowerStage.Digital => 16, _ => 1.5 };
+        public static double CoolerLimit(Cooler c) => c switch
+        {
+            Cooler.Heatsink => 4, Cooler.Fan => 10, Cooler.BigFan => 35, Cooler.DualSlot => 120, Cooler.TripleFan => 280, Cooler.VapourChamber => 450, _ => 1.5,
+        };
+        public static double CoolerCost(Cooler c) => c switch
+        {
+            Cooler.Heatsink => 1, Cooler.Fan => 3, Cooler.BigFan => 5, Cooler.DualSlot => 9, Cooler.TripleFan => 14, Cooler.VapourChamber => 22, _ => 0,
+        };
+        public static double CoolerW(Cooler c) => c switch { Cooler.Fan => 1, Cooler.BigFan => 1.5, Cooler.DualSlot => 3, Cooler.TripleFan => 6, Cooler.VapourChamber => 8, _ => 0 };
+        public static string CoolerName(Cooler c) => c switch
+        {
+            Cooler.Heatsink => "Heatsink", Cooler.Fan => "Fan and heatsink", Cooler.BigFan => "Large fan-sink", Cooler.DualSlot => "Dual-slot blower",
+            Cooler.TripleFan => "Triple-fan heat-pipe cooler", Cooler.VapourChamber => "Vapour-chamber cooler", _ => "No heatsink",
+        };
+        public static string StageName(PowerStage p) => p switch
+        {
+            PowerStage.Switching => "Switching regulator", PowerStage.Multiphase => "Multi-phase VRM", PowerStage.Digital => "Digital multi-phase VRM", _ => "Linear regulator",
+        };
+
+        /// <summary>
+        /// Memory bandwidth a chip of this graphics rate can use. Early on every pixel is fetched from memory; later chips
+        /// cache textures and compress colour and depth, so the need grows more slowly than the rate.
+        /// </summary>
+        public static double NeededBandwidth(double graphics) =>
+            graphics <= BandwidthKnee ? graphics * MBsPerGraphics : BandwidthKnee * MBsPerGraphics * Math.Pow(graphics / BandwidthKnee, BandwidthExponent);
+        public const double BandwidthKnee = 2000;
+        public const double BandwidthExponent = 0.55;
         public static double PcbCost(BoardSize size, int layers) => (size == BoardSize.Full ? 7 : 4) * (layers >= 4 ? 1.8 : 1);
         public static int MaxVram(BoardSize size, int layers) => (size == BoardSize.Full ? 48 : 24) * (layers >= 4 ? 3 : 2) / 2;
 
         /// <summary>Cycles a second a DRAM of this density manages in a video memory, MHz.</summary>
-        public static double DramMHz(int densityK) => densityK switch { 1 => 2.0, 4 => 2.5, 16 => 3.0, 64 => 3.5, 256 => 4.0, 1024 => 10, 4096 => 20, _ => 40 };
+        /// <summary>From 64M on, graphics parts (SGRAM, then GDDR) of that density: the transfer rate per pin.</summary>
+        public static double DramMHz(int densityK) => densityK switch
+        {
+            1 => 2.0, 4 => 2.5, 16 => 3.0, 64 => 3.5, 256 => 4.0, 1024 => 10, 4096 => 20, 16384 => 40,
+            65536 => 300, 262144 => 800, 1048576 => 3600, 4194304 => 7000, _ => 18000,
+        };
         /// <summary>Watts a DRAM chip of this density draws while being read for the screen.</summary>
-        public static double DramW(int densityK) => densityK switch { 1 => 0.4, 4 => 0.35, 16 => 0.3, 64 => 0.25, 256 => 0.3, 1024 => 0.4, 4096 => 0.4, _ => 0.5 };
+        public static double DramW(int densityK) => densityK switch
+        {
+            1 => 0.4, 4 => 0.35, 16 => 0.3, 64 => 0.25, 256 => 0.3, 1024 => 0.4, 4096 => 0.4, 16384 => 0.5,
+            65536 => 0.8, 262144 => 1.5, 1048576 => 2.0, 4194304 => 2.5, _ => 3.0,
+        };
         /// <summary>Data bits a DRAM chip of this density delivers at once: one for the early parts, then ×4, ×8 and ×16 organisations.</summary>
-        public static int DramWidth(int densityK) => densityK switch { <= 64 => 1, 256 => 4, 1024 => 4, 4096 => 8, _ => 16 };
+        public static int DramWidth(int densityK) => densityK switch { <= 64 => 1, 256 => 4, 1024 => 4, 4096 => 8, 16384 => 16, 65536 => 16, _ => 32 };
 
         public static SegmentDef DensitySegment(GameData d, int densityK) =>
             d.Segments.FirstOrDefault(x => x.Metric == Metric.Memory && !IsFlash(x) && x.Need != null && Math.Abs(x.NeedAt(x.From) - densityK) < 1e-6);
@@ -215,7 +278,11 @@ namespace SiliconeTycoon.Sim
             if (!DensitiesAt(d, year).Contains(card.VramDensityK)) st.Errors.Add($"{card.VramDensityK}K memory chips aren't available in {s.Year}.");
             if (year < SlotYear(card.Bus)) st.Errors.Add($"The {SlotName(card.Bus)} slot arrives in {SlotYear(card.Bus)}.");
             if (card.Cooler == Cooler.Fan && year < FanYear) st.Errors.Add($"Fans small enough for a card arrive in {FanYear}.");
+            else if (year < CoolerYear(card.Cooler)) st.Errors.Add($"The {CoolerName(card.Cooler).ToLowerInvariant()} arrives in {CoolerYear(card.Cooler)}.");
             if (card.Power == PowerStage.Switching && year < SwitchingYear) st.Errors.Add($"Switching regulators small enough for a card arrive in {SwitchingYear}.");
+            else if (year < StageYear(card.Power)) st.Errors.Add($"The {StageName(card.Power).ToLowerInvariant()} arrives in {StageYear(card.Power)}.");
+            if (card.AuxConnectors < 0 || card.AuxConnectors > MaxAux) st.Errors.Add($"A card takes up to {MaxAux} auxiliary power connectors.");
+            else if (card.AuxConnectors > 0 && (!TakesAux(card.Bus) || year < AuxYear)) st.Errors.Add("Only AGP and PCI Express cards take auxiliary power connectors.");
             if (card.Layers != 2 && card.Layers != 4) st.Errors.Add("Boards have 2 or 4 layers.");
 
             st.ChipBusBits = (int)Math.Round(chip.Blocks.Select(p => (b: d.Block(p.BlockId), p)).Where(x => x.b?.Kind == BlockKind.MemoryInterface)
@@ -226,7 +293,7 @@ namespace SiliconeTycoon.Sim
             st.VramKB = Math.Max(0, card.VramChips) * card.VramDensityK / 8.0;
             st.BandwidthMBs = st.BusBits / 8.0 * DramMHz(card.VramDensityK);
             st.ChipGraphics = Market.Perf(chip, bin, Metric.Graphics);
-            st.NeededMBs = st.ChipGraphics * MBsPerGraphics;
+            st.NeededMBs = NeededBandwidth(st.ChipGraphics);
             double bwFactor = st.NeededMBs <= 0 ? 0 : Math.Min(1, st.BandwidthMBs / st.NeededMBs);
             double minVram = seg?.VramAt(year) ?? 0;
             double vramFactor = minVram > 0 && st.VramKB > minVram ? Math.Min(VramBonusCap, 1 + VramBonusPerDoubling * Math.Log2(st.VramKB / minVram)) : 1;
@@ -248,17 +315,19 @@ namespace SiliconeTycoon.Sim
             st.ChipW = Market.Power(chip, bin);
             st.PowerW = st.ChipW + card.VramChips * DramW(card.VramDensityK) + GlueW + CoolerW(card.Cooler);
             st.SlotW = st.PowerW / StageEfficiency(card.Power);
-            st.SlotLimitW = SlotLimit(card.Bus);
+            st.AuxW = TakesAux(card.Bus) ? Math.Clamp(card.AuxConnectors, 0, MaxAux) * AuxW(year) : 0;
+            st.SlotLimitW = SlotLimit(card.Bus) + st.AuxW;
             if (st.PowerW > StageLimit(card.Power)) st.Errors.Add($"The card needs {st.PowerW:0.#} W; a {(card.Power == PowerStage.Linear ? "linear" : "switching")} stage delivers {StageLimit(card.Power):0} W.");
-            if (st.SlotW > st.SlotLimitW) st.Errors.Add($"It draws {st.SlotW:0.#} W from the slot (after the power stage's losses); the {SlotName(card.Bus)} slot gives {st.SlotLimitW:0} W.");
+            if (st.SlotW > st.SlotLimitW) st.Errors.Add($"It draws {st.SlotW:0.#} W (after the power stage's losses); the {SlotName(card.Bus)} slot{(st.AuxW > 0 ? " and its power connectors give" : " gives")} {st.SlotLimitW:0} W.");
             else if (st.SlotW > st.SlotLimitW * 0.85) st.Warnings.Add($"{st.SlotW:0.#} W is close to the slot's {st.SlotLimitW:0} W.");
             if (st.ChipW > CoolerLimit(card.Cooler))
-                st.Errors.Add($"The {chip.Name} burns {st.ChipW:0.##} W; {(card.Cooler == Cooler.None ? "bare, it can shed" : card.Cooler == Cooler.Fan ? "a fan sheds" : "a heatsink sheds")} {CoolerLimit(card.Cooler):0.#} W.");
+                st.Errors.Add($"The {chip.Name} burns {st.ChipW:0.##} W; {(card.Cooler == Cooler.None ? "bare, it can shed" : card.Cooler == Cooler.Fan ? "a fan sheds" : card.Cooler == Cooler.Heatsink ? "a heatsink sheds" : $"a {CoolerName(card.Cooler).ToLowerInvariant()} sheds")} {CoolerLimit(card.Cooler):0.#} W.");
 
             double infl = s.Inflation;
             st.ChipCost = Finite(chip.Stats.CostPerGoodDie);
             st.VramCost = card.VramChips * Finite(VramPrice(d, s, card.VramDensityK));
-            st.BoardCost = (PcbCost(card.Size, card.Layers) + StageCost(card.Power) + CoolerCost(card.Cooler) + GlueCost + AssemblyCost + AssemblyPerPackage * st.Packages) * infl;
+            st.BoardCost = (PcbCost(card.Size, card.Layers) + StageCost(card.Power) + CoolerCost(card.Cooler) + AuxCost * Math.Max(0, card.AuxConnectors)
+                            + GlueCost + AssemblyCost + AssemblyPerPackage * st.Packages) * infl;
             st.Cost = st.ChipCost + st.VramCost + st.BoardCost;
             st.Features = Features.OfBin(d, chip, bin).ToList();
             st.Valid = st.Errors.Count == 0;
@@ -293,13 +362,18 @@ namespace SiliconeTycoon.Sim
                 if (cost < best) { best = cost; card.VramDensityK = k; card.VramChips = n; }
             }
             double chipW = Market.Power(chip, bin);
-            card.Cooler = chipW <= CoolerLimit(Cooler.None) ? Cooler.None
-                        : chipW <= CoolerLimit(Cooler.Heatsink) || year < FanYear ? Cooler.Heatsink : Cooler.Fan;
+            var coolers = Enum.GetValues(typeof(Cooler)).Cast<Cooler>().Where(c => year >= CoolerYear(c)).ToList();
+            card.Cooler = coolers.Where(c => chipW <= CoolerLimit(c)).DefaultIfEmpty(coolers.Max()).First();
             card.Size = card.VramChips > MaxVram(BoardSize.Half, 2) ? BoardSize.Full : BoardSize.Half;
             card.Layers = card.VramChips > MaxVram(card.Size, 2) ? 4 : 2;
             double watts = chipW + card.VramChips * DramW(card.VramDensityK) + GlueW + CoolerW(card.Cooler);
-            card.Power = watts > StageLimit(PowerStage.Linear) * 0.9 || watts / StageEfficiency(PowerStage.Linear) > SlotLimit(card.Bus) * 0.9
-                ? (year >= SwitchingYear ? PowerStage.Switching : PowerStage.Linear) : PowerStage.Linear;
+            double feed = SlotLimit(card.Bus) + (TakesAux(card.Bus) && year >= AuxYear ? MaxAux * AuxW(year) : 0);
+            var stages = Enum.GetValues(typeof(PowerStage)).Cast<PowerStage>().Where(p => year >= StageYear(p)).ToList();
+            card.Power = stages.Where(p => watts <= StageLimit(p) * 0.9 && watts / StageEfficiency(p) <= feed * 0.9).DefaultIfEmpty(stages.Max()).First();
+            // the fewest power connectors that cover the draw
+            card.AuxConnectors = 0;
+            if (TakesAux(card.Bus) && year >= AuxYear)
+                while (card.AuxConnectors < MaxAux && watts / StageEfficiency(card.Power) > (SlotLimit(card.Bus) + card.AuxConnectors * AuxW(year)) * 0.9) card.AuxConnectors++;
             return card;
         }
 

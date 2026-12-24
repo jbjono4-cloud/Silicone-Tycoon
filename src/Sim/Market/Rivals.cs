@@ -30,7 +30,12 @@ namespace SiliconeTycoon.Sim
         public static RivalState Get(GameState s, string id) => s.Rivals.FirstOrDefault(r => r.Id == id);
 
         /// <summary>Rivals' design teams grow with the industry from 1980: 2.5 times the size by 1990, 3.25 by 1995.</summary>
-        public static double TeamGrowth(double year) => year <= 1980 ? 1 : 1 + 0.15 * (year - 1980);
+        /// <summary>
+        /// How much bigger a rival's design teams are than at the start: steady growth through the 1980s and early 1990s,
+        /// then compounding as chips reach billions of transistors and companies hire by the thousand.
+        /// </summary>
+        public static double TeamGrowth(double year) =>
+            year <= 1980 ? 1 : year <= 1995 ? 1 + 0.15 * (year - 1980) : (1 + 0.15 * 15) * Math.Pow(1.12, year - 1995);
 
         public static RivalProduct Product(GameState s, string rivalId, string designId) =>
             Get(s, rivalId)?.Products.FirstOrDefault(p => p.Design.Id == designId);

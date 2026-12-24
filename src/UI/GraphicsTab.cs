@@ -22,9 +22,9 @@ namespace SiliconeTycoon.UI
         readonly Dictionary<string, double> listPrices = new Dictionary<string, double>();
 
         static readonly string[] SizeNames = { "Half length", "Full length" };
-        static readonly string[] StageNames = { "Linear regulator", "Switching regulator" };
-        static readonly string[] CoolerNames = { "No heatsink", "Heatsink", "Fan and heatsink" };
-        static readonly string[] BusNames = { "8-bit ISA slot", "16-bit ISA slot", "VESA local bus", "PCI" };
+        static readonly string[] StageNames = Enum.GetValues(typeof(PowerStage)).Cast<PowerStage>().Select(Cards.StageName).ToArray();
+        static readonly string[] CoolerNames = Enum.GetValues(typeof(Cooler)).Cast<Cooler>().Select(Cards.CoolerName).ToArray();
+        static readonly string[] BusNames = Enum.GetValues(typeof(HostBus)).Cast<HostBus>().Select(b => Cards.SlotName(b) + " slot").ToArray();
 
         public GraphicsTab() { }
         public GraphicsTab(Main m) : base(m, "Graphics") { }
@@ -236,7 +236,7 @@ namespace SiliconeTycoon.UI
             if (dens.Count > 0)
             {
                 if (!dens.Contains(draft.VramDensityK)) draft.VramDensityK = dens.Last();
-                b.AddChild(Field("Memory chips", Ui.Options(dens.Select(k => $"{(k >= 1024 ? $"{k / 1024}M" : $"{k}K")} DRAM ×{Cards.DramWidth(k)} ({Format.Money(Cards.VramPrice(D, S, k))} each)").ToArray(), dens.IndexOf(draft.VramDensityK),
+                b.AddChild(Field("Memory chips", Ui.Options(dens.Select(k => $"{(k >= 1048576 ? $"{k / 1048576}G" : k >= 1024 ? $"{k / 1024}M" : $"{k}K")} DRAM ×{Cards.DramWidth(k)} ({Format.Money(Cards.VramPrice(D, S, k))} each)").ToArray(), dens.IndexOf(draft.VramDensityK),
                     i => { draft.VramDensityK = dens[i]; Later(Refresh); })));
             }
             b.AddChild(Field("How many", Ui.Spin(1, 72, 1, draft.VramChips, v => { draft.VramChips = (int)v; Refresh(); }, "", " chips")));
@@ -253,6 +253,9 @@ namespace SiliconeTycoon.UI
             b.AddChild(Field("Power stage", Ui.Options(StageNames, (int)draft.Power, i => { draft.Power = (PowerStage)i; Later(Refresh); })));
             b.AddChild(Field("Cooling", Ui.Options(CoolerNames, (int)draft.Cooler, i => { draft.Cooler = (Cooler)i; Later(Refresh); })));
             b.AddChild(Field("Slot", Ui.Options(BusNames, (int)draft.Bus, i => { draft.Bus = (HostBus)i; Later(Refresh); })));
+            if (Cards.TakesAux(draft.Bus) && S.YearF >= Cards.AuxYear)
+                b.AddChild(Field("Power connectors", Ui.Spin(0, Cards.MaxAux, 1, draft.AuxConnectors, v => { draft.AuxConnectors = (int)v; Refresh(); }, "", $" × {Cards.AuxW(S.YearF):0} W")));
+            else draft.AuxConnectors = 0;
 
             var st = Cards.Analyze(D, S, draft, chip, seg);
             b.AddChild(Ui.Rule());

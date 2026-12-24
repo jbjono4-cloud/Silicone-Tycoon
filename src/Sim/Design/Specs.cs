@@ -27,8 +27,8 @@ namespace SiliconeTycoon.Sim
         public static ChipSpec ForSegment(SegmentDef seg, double year) => new ChipSpec
         {
             Metric = seg.Metric,
-            MaxPowerW = seg.Cards ? Math.Min(seg.MaxPowerW, Cards.ChipPowerBudget(year)) : seg.MaxPowerW,   // a card's chip lives under a heatsink at most
-            MaxPins = seg.MaxPins,
+            MaxPowerW = seg.Cards ? Math.Min(seg.PowerAt(year), Cards.ChipPowerBudget(year)) : seg.PowerAt(year),   // a card's chip lives under a heatsink at most
+            MaxPins = seg.PinsAt(year),
             Features = seg.RequiredAt(year).ToList(),
             Wanted = seg.WantsAt(year).Select(w => w.Feature).ToList(),
             MinMetric = seg.Metric == Metric.Memory ? seg.NeedAt(year) : 0,

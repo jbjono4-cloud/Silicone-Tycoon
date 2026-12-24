@@ -44,4 +44,4 @@ Each phase ends with a build, the tests passing and a playtest. The order can ch
 | 14 | Starts: era scenarios with goals, taking over a pre-existing company | Done |
 | 15 | Patents and licensing: filing, inventors, royalties both ways, lawsuits (settle or fight), injunctions, exclusivity and designing around | Done |
 | 16 | Stock market: IPO, monthly share prices, offerings, buybacks, dividends, founder stake and net worth, hostile bids, stakes in and tender offers for rivals, merging subsidiaries back | Done |
-| 17 | 1995 to today | Next |
+| 17 | 1995 to today: nodes to 2 nm, multi-core, mobile and server processors, GPUs and AI accelerators, DRAM to 16G and NAND to 512G, modern packages and coolers, the reticle limit, AGP/PCIe cards with GDDR, history to the AI boom | Done |

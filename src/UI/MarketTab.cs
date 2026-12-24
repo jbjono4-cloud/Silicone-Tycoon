@@ -69,7 +69,7 @@ namespace SiliconeTycoon.UI
                 if (shortage > 0.05)
                     b.AddChild(Ui.L($"Chips are scarce: distributors couldn't get {shortage:P0} of what they wanted last month, so buyers are paying up to {Format.Money(Market.MarketPrice(S, seg, S.YearF))}.", 13, Ui.Ok));
                 b.AddChild(Ui.L($"{Ui.Units(seg.DemandAt(S.YearF))} chips a month ({seg.OpenShare:P0} through distributors) · going price {Format.Money(Market.ExpectedPrice(seg, S.YearF))} · " +
-                                $"competitive {seg.Metric.ToString().ToLower()} {seg.NeedAt(S.YearF):0.00} · under {seg.MaxPowerW:0.#} W", 13, Ui.Muted));
+                                $"competitive {seg.Metric.ToString().ToLower()} {seg.NeedAt(S.YearF):0.00} · under {seg.PowerAt(S.YearF):0.#} W", 13, Ui.Muted));
                 b.AddChild(Ui.L($"You sold {Ui.Units(rec?.PlayerUnits ?? 0)} last month ({share:P1} of the market){(rec != null && rec.PlayerRevenue > 0 ? $" for {Format.Big(rec.PlayerRevenue)}" : "")}", 13, share > 0 ? Ui.Ok : Ui.Muted));
                 foreach (var e in Events.Active(S, "demand").Where(e => e.Target == null || e.Target == seg.Id))
                     b.AddChild(Ui.L($"{e.Text}: demand {e.Factor - 1:+0%;-0%} until {Calendar.DateLabel(e.EndMonth * Calendar.WeeksPerMonth)}", 12, e.Factor >= 1 ? Ui.Ok : Ui.Warn));

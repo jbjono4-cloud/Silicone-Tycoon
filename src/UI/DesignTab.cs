@@ -337,7 +337,7 @@ namespace SiliconeTycoon.UI
             if (st.RamBytes > 0 || st.RomBytes > 0) box.AddChild(Ui.Row("Memory", $"{st.RamBytes:N0} B RAM · {st.RomBytes:N0} B ROM"));
             box.AddChild(Ui.Row("Die", $"{draft.DieW:0.00} × {draft.DieH:0.00} mm = {st.DieAreaMm2:0.0} mm² ({st.Utilisation:P0} used)"));
             box.AddChild(Ui.Row("Clock", $"{st.ClockMHz:0.00} MHz rated, {st.MaxClockMHz:0.00} typical"));
-            box.AddChild(Ui.Row("Power", $"{st.PowerW:0.00} W (market limit {seg.MaxPowerW:0.#} W)", st.PowerW > seg.MaxPowerW ? Ui.Bad : null));
+            box.AddChild(Ui.Row("Power", $"{st.PowerW:0.00} W (market limit {seg.PowerAt(S.YearF):0.#} W)", st.PowerW > seg.PowerAt(S.YearF) ? Ui.Bad : null));
             if (st.PowerLimitW > 0)
                 box.AddChild(Ui.Row("Package", $"sheds {st.PowerLimitW:0.#} W with {DesignLab.CoolingName(draft.Cooling)} · silicon at {st.JunctionC:0} °C · bus {st.BusMHz:0.#} MHz",
                                     st.PowerW > st.PowerLimitW ? Ui.Bad : st.PowerW > st.PowerLimitW * 0.85 ? Ui.Warn : null));

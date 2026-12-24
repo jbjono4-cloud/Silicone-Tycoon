@@ -112,9 +112,9 @@ namespace SiliconeTycoon.Sim
             if (seg.Metric == Metric.Memory)
             {
                 // memory is sold by density: a part fits only its own socket
-                if (Math.Abs(Perf(c, bin, seg.Metric) - seg.NeedAt(year)) > 1e-6 || Power(c, bin) > seg.MaxPowerW) return false;
+                if (Math.Abs(Perf(c, bin, seg.Metric) - seg.NeedAt(year)) > 1e-6 || Power(c, bin) > seg.PowerAt(year)) return false;
             }
-            else if (Perf(c, bin, seg.Metric) < seg.NeedAt(year) * OpenMarketMinShare || Power(c, bin) > seg.MaxPowerW) return false;
+            else if (Perf(c, bin, seg.Metric) < seg.NeedAt(year) * OpenMarketMinShare || Power(c, bin) > seg.PowerAt(year)) return false;
             var have = Features.OfBin(d, c, bin);
             return seg.RequiredAt(year).All(have.Contains);
         }
@@ -492,11 +492,11 @@ namespace SiliconeTycoon.Sim
                     StartMonth = start,
                     LengthMonths = cust.CycleMonths,
                     MinMetric = seg.Metric == Metric.Memory ? seg.NeedAt(startYear) : seg.NeedAt(startYear) * MinMetricShare,
-                    MaxPowerW = seg.MaxPowerW,
+                    MaxPowerW = seg.PowerAt(startYear),
                     ExpectedPrice = expected,
                     MaxPrice = expected * MaxPriceFactor,
                     EstimatedUnits = seg.DemandAt(startYear) * cust.Share,
-                    MaxPins = cust.MaxPins,
+                    MaxPins = cust.PinsAt(seg, startYear),
                     MinClockMHz = cust.MinClock == null ? 0 : Math.Round(Curves.At(cust.MinClock, s.YearF), 2),
                     Features = seg.RequiredAt(s.YearF).Concat(cust.Needs.Where(x => s.YearF >= x.From).Select(x => x.Feature)).Distinct().ToList(),
                 };
@@ -802,7 +802,7 @@ namespace SiliconeTycoon.Sim
             {
                 double need = seg.NeedAt(year);
                 double fit = need > 0 ? Math.Min(1, Perf(c, it.Bin, seg.Metric) / need) : 0;
-                if (Power(c, it.Bin) > seg.MaxPowerW) fit *= 0.5;
+                if (Power(c, it.Bin) > seg.PowerAt(year)) fit *= 0.5;
                 fit *= FeatureFactor(d, seg, c, it.Bin, year);
                 if (!seg.RequiredAt(year).All(Features.OfBin(d, c, it.Bin).Contains)) fit *= 0.5;
                 double demand = Math.Max(1, seg.DemandAt(year));

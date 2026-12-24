@@ -52,21 +52,27 @@ namespace SiliconeTycoon.Sim
         public const double BoxTempC = 45;
         /// <summary>Share of dies that pass testing as bare dies (known good die) and survive multi-chip assembly.</summary>
         public const double KgdYield = 0.97;
-        public static int CoolingYear(ChipCooling c) => c switch { ChipCooling.Heatsink => 1975, ChipCooling.Fan => 1989, _ => 0 };
-        /// <summary>How much more power a package sheds with this cooling (the heatsink cuts the case-to-air resistance by 60%, a fan by 85%).</summary>
-        public static double CoolingFactor(ChipCooling c) => c switch { ChipCooling.Heatsink => 1.8, ChipCooling.Fan => 2.75, _ => 1 };
+        /// <summary>The largest field a lithography tool exposes at once: no single die can be bigger.</summary>
+        public const double ReticleWMm = 26, ReticleHMm = 33;
+        public static int CoolingYear(ChipCooling c) => c switch { ChipCooling.Heatsink => 1975, ChipCooling.Fan => 1989, ChipCooling.Tower => 2003, ChipCooling.Liquid => 2012, _ => 0 };
+        /// <summary>How much more power a package sheds with this cooling (the heatsink cuts the case-to-air resistance by 60%, a fan by 85%; heat pipes and water carry the heat further).</summary>
+        public static double CoolingFactor(ChipCooling c) => c switch { ChipCooling.Heatsink => 1.8, ChipCooling.Fan => 2.75, ChipCooling.Tower => 3.6, ChipCooling.Liquid => 4.5, _ => 1 };
         /// <summary>Per chip, 1970 dollars.</summary>
-        public static double CoolingCost(ChipCooling c) => c switch { ChipCooling.Heatsink => 0.3, ChipCooling.Fan => 2.0, _ => 0 };
-        public static string CoolingName(ChipCooling c) => c switch { ChipCooling.Heatsink => "heatsink", ChipCooling.Fan => "fan and heatsink", _ => "no cooling" };
+        public static double CoolingCost(ChipCooling c) => c switch { ChipCooling.Heatsink => 0.3, ChipCooling.Fan => 2.0, ChipCooling.Tower => 4.0, ChipCooling.Liquid => 10.0, _ => 0 };
+        public static string CoolingName(ChipCooling c) => c switch
+        {
+            ChipCooling.Heatsink => "heatsink", ChipCooling.Fan => "fan and heatsink", ChipCooling.Tower => "heat-pipe tower", ChipCooling.Liquid => "liquid cooler", _ => "no cooling",
+        };
         public static IEnumerable<ChipCooling> CoolingsAt(int year) =>
-            new[] { ChipCooling.None, ChipCooling.Heatsink, ChipCooling.Fan }.Where(x => year >= CoolingYear(x));
+            Enum.GetValues(typeof(ChipCooling)).Cast<ChipCooling>().Where(x => year >= CoolingYear(x));
 
         /// <summary>A block's numbers after the design's choices (pipeline stages, size, cell library).</summary>
         public struct EffBlock
         {
             public double Logic, Sram, Fixed, Activity, Depth, Ipc, Graphics, BytesPerClock;
             public double ComputeBoost, ControlBoost, BandwidthBoost;
-            public int Pins, RamBytes, RomBytes, Repair, Bits;
+            public int Pins, RamBytes, RomBytes, Repair;
+            public long Bits;
             public double AreaFactor;
             public double Transistors => Logic + Sram;
         }
@@ -248,6 +254,8 @@ namespace SiliconeTycoon.Sim
             st.DieAreaMm2 = c.DieAreaMm2;
             st.Utilisation = st.DieAreaMm2 > 0 ? st.BlockAreaMm2 / st.DieAreaMm2 : 0;
             if (c.DieW <= 0 || c.DieH <= 0) st.Add(2, "The die needs a width and height.");
+            if (c.DieW > ReticleWMm + Eps || c.DieH > ReticleHMm + Eps || st.DieAreaMm2 > ReticleWMm * ReticleHMm + Eps)
+                st.Add(2, $"A {c.DieW:0.##} × {c.DieH:0.##} mm die is bigger than the stepper's {ReticleWMm:0} × {ReticleHMm:0} mm field: it can't be printed in one exposure. Split it into chiplets.");
 
             // ---- geometry
             foreach (var (p, b, _) in defs)
@@ -304,6 +312,9 @@ namespace SiliconeTycoon.Sim
             st.FootprintMm2 = pkg?.Stacked == true
                 ? comps.Select(x => x.DieAreaMm2).Append(st.DieAreaMm2).Max()
                 : st.DieAreaMm2 + comps.Sum(x => x.DieAreaMm2);
+            // stacked high-bandwidth memory sits beside the die on a silicon interposer: thousands of wires no substrate can route
+            if (pkg != null && pkg.Family != "2.5D" && defs.Any(x => x.b.Features.Contains("hbm")))
+                st.Add(2, $"The {defs.First(x => x.b.Features.Contains("hbm")).b.Name} needs a silicon interposer package; the {pkg.Name} can't route its wires.");
             if (pkg != null && st.FootprintMm2 > pkg.MaxDieMm2)
                 st.Add(2, comps.Count == 0 ? $"A {st.DieAreaMm2:0.0} mm² die won't fit the {pkg.Name} (max {pkg.MaxDieMm2:0} mm²)."
                                            : $"The dies take {st.FootprintMm2:0.0} mm²; the {pkg.Name} has room for {pkg.MaxDieMm2:0} mm².");
@@ -467,7 +478,8 @@ namespace SiliconeTycoon.Sim
                 .ThenByDescending(p => p.W * p.H)
                 .ToList();
             double total = c.Blocks.Sum(p => p.W * p.H);
-            double rowWidth = Math.Max(Math.Sqrt(total * 1.4), c.Blocks.Count == 0 ? 1 : c.Blocks.Max(p => p.W));
+            // shelves no wider than the stepper's field, so a big chip comes out tall rather than too wide to print
+            double rowWidth = Math.Max(Math.Min(Math.Sqrt(total * 1.4), ReticleWMm - 0.5), c.Blocks.Count == 0 ? 1 : c.Blocks.Max(p => p.W));
             double x = 0, y = 0, rowH = 0, maxX = 0;
             foreach (var p in ordered)
             {
@@ -543,6 +555,7 @@ namespace SiliconeTycoon.Sim
                 : Avail(BlockKind.MemoryInterface).OrderByDescending(b => b.BytesPerClock).ToList();
             var ios = Avail(BlockKind.Io).OrderBy(b => b.Pins).ToList();
             var pkgs = d.Packages.Where(p => p.Year <= year && p.Pins <= spec.MaxPins).OrderBy(p => p.Cost).ToList();
+            var planNode = d.Node(nodeId);
             var featureSets = new List<List<string>> { spec.Features.Union(spec.Wanted).Distinct().ToList() };
             if (spec.Wanted.Except(spec.Features).Any()) featureSets.Add(spec.Features.Distinct().ToList());
 
@@ -585,6 +598,12 @@ namespace SiliconeTycoon.Sim
                                     continue;
                                 }
                                 int pinsNeeded = picked.Sum(x => Eff(x.b, new PlacedBlock { Scale = x.scale }).Pins) + OverheadPins;
+                                // blocks that can't be printed as one die on this node, however they're packed: skip the packages
+                                if (planNode != null && picked.Sum(x => BlockArea(Eff(x.b, new PlacedBlock { Scale = x.scale }), planNode)) > ReticleWMm * ReticleHMm * 0.9)
+                                {
+                                    why ??= $"Those blocks need more silicon than one {ReticleWMm:0} × {ReticleHMm:0} mm exposure on the {planNode.Name} process.";
+                                    continue;
+                                }
 
                                 foreach (var io in ios)
                                 {
@@ -635,7 +654,7 @@ namespace SiliconeTycoon.Sim
         {
             why = null;
             int year = s.Year;
-            int bits = (int)Math.Round(spec.MinMetric * 1024);
+            long bits = (long)Math.Round(spec.MinMetric * 1024);
             // a flash part (the brief asks for flash cells) uses flash arrays and a flash interface; anything else is DRAM
             bool flash = spec.Features.Contains("flash") || spec.Wanted.Contains("flash");
             string kind = flash ? "flash" : "DRAM";
@@ -655,7 +674,7 @@ namespace SiliconeTycoon.Sim
                         foreach (var pkg in pkgs.Where(p => p.Pins >= io.Pins))
                         {
                             var c = new ChipDesign { Name = name, NodeId = nodeId, PackageId = pkg.Id };
-                            c.Blocks.Add(new PlacedBlock { Id = "b1", BlockId = array.Id, Scale = bits / array.Bits });
+                            c.Blocks.Add(new PlacedBlock { Id = "b1", BlockId = array.Id, Scale = (int)(bits / array.Bits) });
                             if (dif != null) c.Blocks.Add(new PlacedBlock { Id = "b2", BlockId = dif.Id });
                             c.Blocks.Add(new PlacedBlock { Id = "b3", BlockId = io.Id });
                             AutoPlace(d, c);
